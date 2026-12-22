@@ -28,8 +28,6 @@ data class AppItem(
     val user: UserHandle,
     val serial: Long,
     val isWork: Boolean,
-    /** Waktu pertama dipasang (ms), untuk urutan "baru dipasang". */
-    val installed: Long = 0L,
 ) {
     val key: String get() = "$pkg/$cls/$serial"
 }
@@ -92,22 +90,6 @@ class Prefs(ctx: Context) {
     fun setDockLabel(i: Int, v: String?) = put("dockLabel_$i", v?.trim()?.ifEmpty { null })
     var notifCount get() = bool("notifCount", false); set(v) = put("notifCount", v)
     var swipeDownSearch get() = bool("swipeDownSearch", false); set(v) = put("swipeDownSearch", v)
-    /** Isi notifikasi terbaru ditampilkan kecil di bawah nama aplikasi di beranda. */
-    var notifPreview get() = bool("notifPreview", false); set(v) = put("notifPreview", v)
-    /** Urutan laci: 0 A–Z, 1 Z–A, 2 paling sering dibuka, 3 baru dipasang. */
-    var drawerSort get() = int("drawerSort", 0); set(v) = put("drawerSort", v)
-    /** Strip huruf A–Z di kanan laci. */
-    var drawerIndex get() = bool("drawerIndex", true); set(v) = put("drawerIndex", v)
-    /** Baris musik / panggilan yang sedang berlangsung di beranda. */
-    var nowPlaying get() = bool("nowPlaying", true); set(v) = put("nowPlaying", v)
-    /** Dua burung pipit dot matrix yang terbang dan hinggap. */
-    var birds get() = bool("birds", false); set(v) = put("birds", v)
-    /** Tautan Apps Script untuk tab Finance (null = tab Finance mati). */
-    var financeUrl get() = str("financeUrl"); set(v) = put("financeUrl", v)
-    /** Tab Finance berwarna seperti dashboard asli (false = mono dot matrix). */
-    var financeColor get() = bool("financeColor", false); set(v) = put("financeColor", v)
-    /** Nomor urut di laci aplikasi. */
-    var drawerNumbers get() = bool("drawerNumbers", true); set(v) = put("drawerNumbers", v)
 
     var weatherCity get() = str("weatherCity"); set(v) = put("weatherCity", v)
     var weatherLat get() = sp.getFloat("weatherLat", 0f); set(v) = put("weatherLat", v)
@@ -138,7 +120,7 @@ object Apps {
             for (a in list) {
                 val ci = a.componentName
                 if (ci.packageName == ctx.packageName) continue
-                out.add(AppItem(a.label.toString(), ci.packageName, ci.className, user, serial, user != me, a.firstInstallTime))
+                out.add(AppItem(a.label.toString(), ci.packageName, ci.className, user, serial, user != me))
             }
         }
         return out.sortedWith(compareBy({ norm(it.label) }, { it.isWork }))
@@ -147,7 +129,6 @@ object Apps {
     fun launch(ctx: Context, app: AppItem): Boolean = try {
         ctx.getSystemService(LauncherApps::class.java)
             .startMainActivity(ComponentName(app.pkg, app.cls), app.user, null, null)
-        bumpUsage(ctx, app)
         true
     } catch (e: Exception) {
         Toast.makeText(ctx, "Tidak bisa membuka ${app.label}", Toast.LENGTH_SHORT).show()
@@ -189,38 +170,18 @@ object Apps {
         (p.rename(app.key) ?: app.label) + if (app.isWork) " ·kerja" else ""
 
     /** Nama aplikasi + jumlah notifikasi kecil berwarna redup di sebelah kanannya. */
-    /** Nama aplikasi dengan jumlah notifikasi kecil di sebelah kirinya. */
     fun labelWithCount(p: Prefs, app: AppItem, dimColor: Int, nameOverride: String? = null): CharSequence {
         val name = nameOverride ?: label(p, app)
         val n = if (p.notifCount) NotifService.count(app) else 0
         if (n <= 0) return name
         val badge = if (n > 99) "99+" else n.toString()
-        val sb = android.text.SpannableStringBuilder(badge)
-        sb.setSpan(android.text.style.ForegroundColorSpan(dimColor), 0, sb.length, 0)
-        sb.setSpan(android.text.style.RelativeSizeSpan(0.6f), 0, sb.length, 0)
-        return sb.append("  ").append(name)
-    }
-
-    /** Pesan notifikasi versi singkat: dipotong di batas kata, maksimal [max] huruf. */
-    fun brief(text: String, max: Int = 26): String {
-        val t = text.replace(Regex("\\s+"), " ").trim()
-        if (t.length <= max) return t
-        val cut = t.lastIndexOf(' ', max).takeIf { it >= max / 2 } ?: max
-        return t.substring(0, cut).trimEnd(' ', ',', '.', ':', '-') + "…"
-    }
-
-    // ---- berapa kali tiap aplikasi dibuka (hanya di HP ini), untuk urutan "paling sering" ----
-    private fun usage(ctx: Context) = ctx.getSharedPreferences("huruf_usage", Context.MODE_PRIVATE)
-    fun bumpUsage(ctx: Context, app: AppItem) {
-        val u = usage(ctx); u.edit().putInt(app.key, u.getInt(app.key, 0) + 1).apply()
-    }
-    fun usageCounts(ctx: Context): Map<String, Int> =
-        usage(ctx).all.mapNotNull { (k, v) -> (v as? Int)?.let { k to it } }.toMap()
-
-    /** Huruf indeks untuk sebuah label: A–Z, atau # untuk selain huruf latin. */
-    fun indexLetter(label: String): Char {
-        val c = norm(label).firstOrNull()?.uppercaseChar() ?: return '#'
-        return if (c in 'A'..'Z') c else '#'
+        val sb = android.text.SpannableStringBuilder(name).append("  ")
+        val start = sb.length
+        sb.append(badge)
+        sb.setSpan(android.text.style.ForegroundColorSpan(dimColor), start, sb.length, 0)
+        sb.setSpan(android.text.style.RelativeSizeSpan(0.6f), start, sb.length, 0)
+        sb.setSpan(android.text.style.SuperscriptSpan(), start, sb.length, 0)
+        return sb
     }
 
     fun norm(s: String): String =

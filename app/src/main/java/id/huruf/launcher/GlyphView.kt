@@ -16,12 +16,10 @@ import kotlin.math.sin
  */
 class GlyphView(ctx: Context) : View(ctx) {
 
-    enum class Glyph(val title: String, val pickable: Boolean = true) {
+    enum class Glyph(val title: String) {
         AUTO("Otomatis"), CAMERA("Kamera"), GALLERY("Galeri"), SETTINGS("Roda gigi"),
         SPARK("Kilau"), PIN("Pin peta"), GLOBE("Globe"), CHAT("Pesan"), PHONE("Telepon"),
-        MUSIC("Musik"), MAIL("Surat"), CLOCK("Jam"), HOME("Rumah"), MONEY("Uang"), LETTER("Huruf awal"),
-        // tombol pemutar musik, tidak ditawarkan sebagai ikon bar bawah
-        PREV("Sebelumnya", false), PLAY("Putar", false), PAUSE("Jeda", false), NEXT("Berikutnya", false),
+        MUSIC("Musik"), MAIL("Surat"), CLOCK("Jam"), LETTER("Huruf awal"),
     }
 
     var glyph = Glyph.LETTER; set(v) { field = v; invalidate() }
@@ -140,40 +138,10 @@ class GlyphView(ctx: Context) : View(ctx) {
                 path.moveTo(3.5f, 7f); path.lineTo(12f, 13f); path.lineTo(20.5f, 7f)
                 c.drawPath(path, stroke)
             }
-            Glyph.PREV -> {
-                c.drawLine(6.5f, 6.5f, 6.5f, 17.5f, stroke)
-                path.moveTo(17.5f, 6.5f); path.lineTo(9.5f, 12f); path.lineTo(17.5f, 17.5f); path.close()
-                c.drawPath(path, stroke)
-            }
-            Glyph.NEXT -> {
-                c.drawLine(17.5f, 6.5f, 17.5f, 17.5f, stroke)
-                path.moveTo(6.5f, 6.5f); path.lineTo(14.5f, 12f); path.lineTo(6.5f, 17.5f); path.close()
-                c.drawPath(path, stroke)
-            }
-            Glyph.PLAY -> {
-                path.moveTo(8f, 5.5f); path.lineTo(18.5f, 12f); path.lineTo(8f, 18.5f); path.close()
-                c.drawPath(path, stroke)
-            }
-            Glyph.PAUSE -> {
-                c.drawLine(9f, 6f, 9f, 18f, stroke)
-                c.drawLine(15f, 6f, 15f, 18f, stroke)
-            }
             Glyph.CLOCK -> {
                 c.drawCircle(12f, 12f, 9.2f, stroke)
                 path.moveTo(12f, 6.5f); path.lineTo(12f, 12f); path.lineTo(15.5f, 14f)
                 c.drawPath(path, stroke)
-            }
-            Glyph.HOME -> {
-                path.moveTo(3.5f, 11f); path.lineTo(12f, 3.8f); path.lineTo(20.5f, 11f)
-                path.moveTo(5.8f, 9.2f); path.lineTo(5.8f, 20f); path.lineTo(18.2f, 20f); path.lineTo(18.2f, 9.2f)
-                path.moveTo(10f, 20f); path.lineTo(10f, 14.5f); path.lineTo(14f, 14.5f); path.lineTo(14f, 20f)
-                c.drawPath(path, stroke)
-            }
-            Glyph.MONEY -> {
-                rr(c, 2.5f, 6f, 21.5f, 18f, 2.2f)
-                c.drawCircle(12f, 12f, 2.9f, stroke)
-                c.drawCircle(6.2f, 12f, 0.9f, fill)
-                c.drawCircle(17.8f, 12f, 0.9f, fill)
             }
             Glyph.LETTER, Glyph.AUTO -> {
                 c.drawCircle(12f, 12f, 9.2f, stroke)

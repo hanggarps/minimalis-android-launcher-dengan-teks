@@ -6,10 +6,8 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.LauncherApps
 import android.graphics.Rect
-import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.BatteryManager
-import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -21,11 +19,9 @@ import android.text.InputType
 import android.text.TextWatcher
 import android.util.TypedValue
 import android.view.GestureDetector
-import android.media.session.MediaController
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
-import android.view.WindowInsetsController
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
@@ -51,8 +47,6 @@ class MainActivity : Activity() {
     private lateinit var drawerTitle: TextView
     private lateinit var search: EditText
     private lateinit var list: ListView
-    private lateinit var sortBtn: TextView
-    private lateinit var index: AlphaIndex
     private lateinit var gestures: GestureDetector
 
     private val ui = Handler(Looper.getMainLooper())
@@ -61,32 +55,12 @@ class MainActivity : Activity() {
     private var allApps: List<AppItem> = emptyList()
     private var shown: List<AppItem> = emptyList()
     private val homeAppViews = ArrayList<View>()
-    private val homeRows = ArrayList<View>()
-    private var calInset = 0
-    private var nowRow: LinearLayout? = null
-    private var wave: WaveView? = null
-    private var nowText: TextView? = null
-    private var nowSub: TextView? = null
-    private var nowCtrls: View? = null
-    private var playBtn: GlyphView? = null
-    private val now by lazy { NowPlaying(this) }
-    private var nowMode: NowPlaying.Mode? = null
-    private var nowMedia: NowPlaying.Media? = null
-    private var nowPoll = 0
     private var drawerOpen = false
-    private var financeOpen = false
-    private var financeView: View? = null
-    private var finPage: FinancePage? = null
-    private var finStatus = ""
-    private var finLoading = false
-    private var homeTabs: View? = null
-    private var lastFinTry = 0L
     private var pickSlot: String? = null
     private var flung = false
     private var dark = true
     private var cat: CatView? = null
     private var stage: CatStage? = null
-    private var birds: BirdStage? = null
     private val topViews = ArrayList<View>()
     private lateinit var dock: LinearLayout
     private val dockViews = ArrayList<View>()
@@ -167,72 +141,12 @@ class MainActivity : Activity() {
             ui.post {
                 renderHome()
                 if (drawerOpen) adapter.notifyDataSetChanged()
-                nowPoll = 0
             }
         }
-        nowPoll = 0
-        ui.removeCallbacks(nowTick)
-        ui.post(nowTick)
-    }
-
-    // ---------- Musik / panggilan yang sedang berlangsung ----------
-
-    private val nowTick: Runnable = object : Runnable {
-        override fun run() {
-            if (nowRow == null) return
-            // cek sesi setiap ~1 detik, animasi setiap 60 ms
-            if (nowPoll <= 0) { refreshNow(); nowPoll = 16 }
-            nowPoll--
-            val mode = nowMode
-            if (mode != null && !drawerOpen) {
-                val active = mode == NowPlaying.Mode.CALL || nowMedia?.playing == true
-                now.fill(wave!!, android.os.SystemClock.uptimeMillis(), mode, active)
-                wave!!.step()
-            }
-            ui.postDelayed(this, if (mode != null) 60L else 1000L)
-            if (mode == null) nowPoll = 0
-        }
-    }
-
-    private fun refreshNow() {
-        val call = NotifService.call
-        val media = if (call == null) now.current() else null
-        nowMode = when { call != null -> NowPlaying.Mode.CALL; media != null -> NowPlaying.Mode.MUSIC; else -> null }
-        nowMedia = media
-        val t = nowText ?: return
-        val sub = nowSub!!
-        when {
-            call != null -> {
-                t.text = "☎  " + call.name.ifEmpty { "Panggilan" }
-                sub.text = if (call.since > 0) {
-                    val sec = ((System.currentTimeMillis() - call.since) / 1000).coerceAtLeast(0)
-                    "%d:%02d".format(sec / 60, sec % 60)
-                } else "sedang menelepon"
-                nowCtrls?.visibility = View.GONE
-            }
-            media != null -> {
-                t.text = media.title.ifBlank { "Sedang diputar" }
-                sub.text = media.artist.ifBlank { if (media.playing) "diputar" else "dijeda" }
-                t.alpha = if (media.playing) 1f else 0.6f
-                nowCtrls?.visibility = View.VISIBLE
-                playBtn?.glyph = if (media.playing) GlyphView.Glyph.PAUSE else GlyphView.Glyph.PLAY
-            }
-        }
-        nowRow?.visibility = if (nowMode != null) View.VISIBLE else View.GONE
-    }
-
-    private fun openNow() {
-        val call = NotifService.call
-        if (call != null) { NotifService.openCall(this, call); return }
-        val m = nowMedia ?: return
-        val pi = m.controller.sessionActivity
-        val ok = pi != null && try { pi.send(); true } catch (_: Exception) { false }
-        if (!ok) packageManager.getLaunchIntentForPackage(m.pkg)?.let { tryStart(it) }
     }
 
     override fun onPause() {
         NotifService.onChange = null
-        ui.removeCallbacks(nowTick)
         try { unregisterReceiver(tickReceiver) } catch (_: Exception) { }
         super.onPause()
     }
@@ -241,14 +155,12 @@ class MainActivity : Activity() {
         super.onNewIntent(intent)
         // Tombol beranda ditekan saat sudah di beranda.
         closeDrawer()
-        closeFinance()
     }
 
     @Deprecated("Deprecated in Java")
     @Suppress("DEPRECATION")
     override fun onBackPressed() {
         if (drawerOpen) closeDrawer()
-        else if (financeOpen) closeFinance()
         // Di beranda, tombol kembali tidak melakukan apa-apa.
     }
 
@@ -265,7 +177,6 @@ class MainActivity : Activity() {
         stage = if (prefs.catMode == 2) CatStage(this).apply {
             dotColor = Look.fg(dark)
             ledgeViews = { homeAppViews + topViews }
-            passThrough = { x, y -> onHomeRow(x, y) }
         } else null
         stage?.let { st ->
             root.addView(st, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
@@ -276,174 +187,8 @@ class MainActivity : Activity() {
                 if (lp.bottomMargin != want) { lp.bottomMargin = want; st.layoutParams = lp }
             }
         }
-        // dua burung pipit: hinggap di atas tulisan atau turun ke lantai di atas bar bawah
-        birds = if (prefs.birds) BirdStage(this).apply {
-            dotColor = Look.fg(dark)
-            ledgeViews = { homeAppViews + topViews }
-        } else null
-        birds?.let { bs ->
-            root.addView(bs, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-            dock.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
-                val lp = bs.layoutParams as FrameLayout.LayoutParams
-                val want = if (v.height > 0) v.height + Look.dp(this, 2) else 0
-                if (lp.bottomMargin != want) { lp.bottomMargin = want; bs.layoutParams = lp }
-            }
-        }
         buildDrawer()
         renderHome()
-        financeView = null
-        if (financeOpen && prefs.financeUrl != null) openFinance() else financeOpen = false
-    }
-
-    // ---------- Tab Beranda / Finance ----------
-
-    /**
-     * Tab Home / Finance: satu blok memanjang selebar deretan ikon bar bawah, tepat di atasnya.
-     * Tab aktif terisi penuh, tab lain hanya garis tipis.
-     */
-    private fun tabRow(onFinance: Boolean, fg: Int, dim: Int, bg: Int): View = LinearLayout(this).apply {
-        val d = resources.displayMetrics.density
-        orientation = LinearLayout.HORIZONTAL
-        val pad = Look.dp(this@MainActivity, 3)
-        setPadding(pad, pad, pad, pad)
-        background = GradientDrawable().apply {
-            cornerRadius = 14 * d
-            setStroke(Math.max(1, (1 * d).toInt()), dim)
-        }
-        fun tab(label: String, g: GlyphView.Glyph, active: Boolean, go: () -> Unit) = LinearLayout(this@MainActivity).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
-            val ink = if (active) bg else dim
-            if (active) background = GradientDrawable().apply { cornerRadius = 11 * d; setColor(fg) }
-            addView(GlyphView(this@MainActivity).apply {
-                glyph = g; color = ink; iconSizePx = Look.dp(this@MainActivity, 18)
-            }, LinearLayout.LayoutParams(Look.dp(this@MainActivity, 20), Look.dp(this@MainActivity, 20)).apply {
-                marginEnd = Look.dp(this@MainActivity, 8)
-            })
-            addView(text(14f, ink, fixed = true).apply { text = label }, wrap())
-            setOnClickListener { go() }
-            contentDescription = label
-        }
-        val lp = { LinearLayout.LayoutParams(0, Look.dp(this@MainActivity, 36), 1f) }
-        addView(tab("Home", GlyphView.Glyph.HOME, !onFinance) { closeFinance() }, lp())
-        addView(tab("Finance", GlyphView.Glyph.MONEY, onFinance) { openFinance() }, lp())
-    }
-
-    /** Pasang ulang blok tab di beranda (warna mengikuti tab yang aktif). */
-    private fun refreshTabs() {
-        val old = homeTabs ?: return
-        val i = home.indexOfChild(old)
-        if (i < 0) return
-        val colored = financeOpen && prefs.financeColor
-        val pal = if (colored) FinPalette.COLOR else FinPalette.mono(dark)
-        val v = tabRow(financeOpen, pal.ink, pal.soft, pal.bg)
-        v.layoutParams = old.layoutParams
-        home.removeViewAt(i)
-        home.addView(v, i)
-        homeTabs = v
-    }
-
-    private fun dockFg() = if (financeOpen && prefs.financeColor) FinPalette.COLOR.ink else Look.fg(dark)
-    private fun dockDim() = if (financeOpen && prefs.financeColor) FinPalette.COLOR.soft else Look.dim(dark)
-
-    /** Daftar job di satu tanggal (dari kalender beranda). */
-    private fun showDayJobs(date: String, list: List<FinanceData.Job>) {
-        val msg = list.joinToString("\n\n") { j ->
-            val time = j.t1 + if (j.t2.isNotEmpty() && j.t2 != j.t1) "–" + j.t2 else ""
-            val pay = when {
-                j.sisa <= 0 -> "lunas"
-                j.paid > 0 -> "sisa " + Money.rp(j.sisa)
-                else -> "belum bayar " + Money.rp(j.total)
-            }
-            listOf(listOf(time, j.jenis).filter { it.isNotBlank() }.joinToString("  "), j.cust, j.lok, pay)
-                .filter { it.isNotBlank() }.joinToString("\n")
-        }
-        Look.dialog(this, prefs).setTitle(Money.dayLabel(date)).setMessage(msg)
-            .setPositiveButton("Buka Finance") { _, _ -> openFinance() }
-            .setNegativeButton("Tutup", null).show()
-    }
-
-    private fun openFinance() {
-        if (prefs.financeUrl == null) return
-        closeDrawer()
-        financeOpen = true
-        renderFinance()
-        if (Finance.cacheAgeMs(this) > 10 * 60_000L) loadFinance()
-    }
-
-    private fun renderFinance() {
-        val pg = FinancePage(this, prefs, dark, onRefresh = { finStatus = ""; loadFinance() }, onToggleColor = {
-            prefs.financeColor = !prefs.financeColor; renderFinance()
-        })
-        pg.month = finPage?.month
-        finPage = pg
-        pg.rebuild = { renderFinance() }
-        val data = Finance.cached(this)
-        val status = when {
-            finLoading -> "mengambil data…"
-            finStatus.isNotEmpty() -> finStatus
-            data != null -> "data per " + data.stamp.replace('T', ' ')
-            else -> ""
-        }
-        val pal = if (prefs.financeColor) FinPalette.COLOR else FinPalette.mono(dark)
-        val v = pg.build(data, status)
-        financeView?.let { root.removeView(it) }
-        financeView = v
-        // halaman Finance menutup bagian atas beranda; blok tab dan bar bawah tetap di tempatnya
-        root.addView(v, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-        fitFinance()
-        refreshTabs()
-        renderDock()
-        stage?.visibility = View.GONE
-        birds?.visibility = View.GONE
-        window.decorView.setBackgroundColor(pal.bg)
-        if (Build.VERSION.SDK_INT >= 30) {
-            val light = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
-            val lightBg = pal.colored || !dark
-            window.insetsController?.setSystemBarsAppearance(if (lightBg) light else 0, light)
-        }
-    }
-
-    private fun loadFinance() {
-        val url = prefs.financeUrl ?: return
-        if (finLoading) return
-        val now = android.os.SystemClock.elapsedRealtime()
-        if (now - lastFinTry < 30_000L && finStatus.isNotEmpty()) return  // baru saja gagal: tunggu ↻
-        lastFinTry = now
-        finLoading = true; finStatus = ""
-        if (financeOpen) renderFinance()
-        io.execute {
-            val err = Finance.fetch(applicationContext, url)
-            ui.post {
-                finLoading = false
-                finStatus = err ?: ""
-                // data baru: bangun ulang beranda supaya tanda jadwal di kalender ikut diperbarui
-                if (err == null && !drawerOpen && !isFinishing) build()
-                else if (financeOpen) renderFinance()
-            }
-        }
-    }
-
-    private fun closeFinance() {
-        if (!financeOpen) return
-        financeOpen = false
-        financeView?.let { root.removeView(it) }
-        financeView = null
-        stage?.visibility = View.VISIBLE
-        birds?.visibility = View.VISIBLE
-        Look.applyBars(this, prefs)
-        refreshTabs()
-        renderDock()
-    }
-
-    /** Batas bawah halaman Finance = sedikit di atas blok tab. */
-    private fun fitFinance() {
-        val v = financeView ?: return
-        val tabs = homeTabs ?: return
-        if (home.height == 0 || tabs.top == 0) { home.post { fitFinance() }; return }
-        val lp = v.layoutParams as FrameLayout.LayoutParams
-        val want = home.height - tabs.top + Look.dp(this, 8)
-        if (lp.bottomMargin != want) { lp.bottomMargin = want; v.layoutParams = lp }
     }
 
     /** Teks dengan huruf pilihan. [fixed] = ukuran tidak ikut pengaturan "Ukuran teks". */
@@ -499,63 +244,8 @@ class MainActivity : Activity() {
                 topViews.add(date)
             }
         }
-        // baris cuaca rata dengan kalender (gaya kalender) atau dengan tepi (gaya jam besar)
-        val infoInset = if (prefs.topStyle == 0) calInset else 0
-        info = text(14f, Look.dim(dark)).apply { setPadding(infoInset, Look.dp(this@MainActivity, 6), 0, 0) }
+        info = text(14f, Look.dim(dark)).apply { setPadding(0, Look.dp(this@MainActivity, 6), 0, 0) }
         top.addView(info, wrap())
-        // musik atau panggilan yang sedang berlangsung: gelombang dot matrix + judul / nama
-        if (prefs.nowPlaying) {
-            val w = WaveView(this).apply { color = Look.fg(dark) }
-            // judul di atas, penyanyi / durasi di bawah
-            val t = text(13f, Look.fg(dark), fixed = true).apply {
-                maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END
-            }
-            val sub = text(11f, Look.dim(dark), fixed = true).apply {
-                maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END
-            }
-            val texts = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                setPadding(Look.dp(this@MainActivity, 12), 0, Look.dp(this@MainActivity, 4), 0)
-                addView(t, wrap()); addView(sub, wrap())
-            }
-            fun ctl(gl: GlyphView.Glyph, desc: String, act: (MediaController) -> Unit) = GlyphView(this).apply {
-                glyph = gl
-                color = Look.fg(dark)
-                iconSizePx = Look.dp(this@MainActivity, 18)
-                val pd = Look.dp(this@MainActivity, 7)
-                setPadding(pd, pd, pd, pd)
-                contentDescription = desc
-                setOnClickListener {
-                    nowMedia?.controller?.let { c -> try { act(c) } catch (_: Exception) { } }
-                    nowPoll = 4 // perbarui status sebentar lagi
-                }
-            }
-            val ctrls = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                addView(ctl(GlyphView.Glyph.PREV, "lagu sebelumnya") { it.transportControls.skipToPrevious() }, wrap())
-                playBtn = ctl(GlyphView.Glyph.PAUSE, "putar atau jeda") { c ->
-                    if (c.playbackState?.state == android.media.session.PlaybackState.STATE_PLAYING) c.transportControls.pause()
-                    else c.transportControls.play()
-                }
-                addView(playBtn, wrap())
-                addView(ctl(GlyphView.Glyph.NEXT, "lagu berikutnya") { it.transportControls.skipToNext() }, wrap())
-            }
-            nowRow = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                setPadding(infoInset, Look.dp(this@MainActivity, 10), 0, 0)
-                visibility = View.GONE
-                addView(w, LinearLayout.LayoutParams(Look.dp(this@MainActivity, 90), Look.dp(this@MainActivity, 28)))
-                addView(texts, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-                addView(ctrls, wrap())
-                setOnClickListener { openNow() }
-            }
-            texts.setOnClickListener { openNow() }
-            top.addView(nowRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-            wave = w; nowText = t; nowSub = sub; nowCtrls = ctrls
-            nowPoll = 0
-        } else { nowRow = null; wave = null; nowText = null }
         home.addView(top, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
 
         appsBox = LinearLayout(this).apply {
@@ -568,28 +258,6 @@ class MainActivity : Activity() {
         dock = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-        }
-        homeTabs = null
-        if (prefs.financeUrl != null) {
-            val tabs = tabRow(false, Look.fg(dark), Look.dim(dark), Look.bg(dark))
-            homeTabs = tabs
-            home.addView(tabs, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                topMargin = Look.dp(this@MainActivity, 8)
-            })
-            // tepi kiri/kanan blok = tepi ikon pertama dan terakhir di bar bawah
-            dock.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
-                val t = homeTabs ?: return@addOnLayoutChangeListener
-                val n = dock.childCount
-                val inset = if (n > 0 && v.width > 0) {
-                    val icon = (dockViews.firstOrNull() as? GlyphView)?.iconSizePx ?: Look.dp(this, 24)
-                    ((v.width / n - icon) / 2).coerceAtLeast(0)
-                } else 0
-                val lp = t.layoutParams as LinearLayout.LayoutParams
-                if (lp.leftMargin != inset) {
-                    lp.leftMargin = inset; lp.rightMargin = inset
-                    v.post { t.layoutParams = lp }
-                }
-            }
         }
         home.addView(dock, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         root.addView(home, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
@@ -607,9 +275,8 @@ class MainActivity : Activity() {
         val dm = resources.displayMetrics
         val avail = minOf(dm.widthPixels, dm.heightPixels).let { if (resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE) dm.widthPixels / 2 else dm.widthPixels } - Look.dp(this, 28) * 2
         val cellW = (avail / 7).coerceIn(Look.dp(this, 36), Look.dp(this, 64))
-        val rowH = (cellW * 0.56f).toInt().coerceIn(Look.dp(this, 24), Look.dp(this, 30))
+        val rowH = (cellW * 0.7f).toInt().coerceIn(Look.dp(this, 30), Look.dp(this, 38))
         val inset = cellW / 4
-        calInset = inset
         val openCal = View.OnClickListener {
             tryStart(Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_CALENDAR))
         }
@@ -669,20 +336,10 @@ class MainActivity : Activity() {
         topViews.add(head)
         var row = newRow()
         repeat(lead) { row.addView(View(this), LinearLayout.LayoutParams(cellW, rowH)) }
-        // jadwal motret dari tab Finance: titik kecil di bawah tanggal, ketuk untuk melihat
-        val jobDays = if (prefs.financeUrl != null) Finance.cached(this)?.jobsByDate().orEmpty() else emptyMap()
-        val ym = "%04d-%02d".format(cal.get(java.util.Calendar.YEAR), cal.get(java.util.Calendar.MONTH) + 1)
-        val markPx = 1.6f * resources.displayMetrics.density
         for (d in 1..days) {
             if ((lead + d - 1) % 7 == 0 && d != 1) row = newRow()
             val v = if (d == today) cell(d.toString(), Look.bg(dark)).apply { background = TodayDot(Look.fg(dark)) }
                 else cell(d.toString(), if (d < today) Look.dim(dark) else Look.fg(dark))
-            val key = "$ym-%02d".format(d)
-            jobDays[key]?.let { list ->
-                val mark = JobMark(if (d == today) Look.bg(dark) else if (d < today) Look.dim(dark) else Look.fg(dark), markPx)
-                v.background = v.background?.let { android.graphics.drawable.LayerDrawable(arrayOf(it, mark)) } ?: mark
-                v.setOnClickListener { showDayJobs(key, list) }
-            }
             row.addView(v, LinearLayout.LayoutParams(cellW, rowH))
         }
         block.setOnClickListener(openCal)
@@ -721,88 +378,20 @@ class MainActivity : Activity() {
         if (!::appsBox.isInitialized) return
         appsBox.removeAllViews()
         homeAppViews.clear()
-        homeRows.clear()
         val byKey = allApps.associateBy { it.key }
-        val withPreview = prefs.notifPreview
-        val withCount = prefs.notifCount
-        val v = Look.dp(this, 10)
-        val dotSize = Look.dp(this, 24)
-        val dotGap = Look.dp(this, 12)
-        val firstMsgs = ArrayList<View>()
-        val secondMsgs = ArrayList<View>()
         for (i in 0 until prefs.homeCount.coerceAtMost(MAX_HOME)) {
             val slot = "home_$i"
             val app = prefs.slot(slot)?.let { byKey[it] }
-            val open = View.OnClickListener { if (app != null) Apps.launch(this@MainActivity, app) else openDrawer(slot) }
-            val menu = View.OnLongClickListener { slotMenu(slot, app); true }
-            val msgs = if (withPreview && app != null) NotifService.previews(app) else emptyList()
-            // baris nama: [bulatan]  Nama
-            val head = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Look.gravity(prefs) or Gravity.CENTER_VERTICAL
-            }
-            if (withCount) {
-                // bulatan penuh berisi jumlah (seperti tanggal hari ini), atau bulatan kosong kalau tidak ada
-                val n = app?.let { NotifService.count(it) } ?: 0
-                val badge = text(if (n > 99) 8f else if (n > 9) 10f else 12f, Look.bg(dark), fixed = true).apply {
-                    gravity = Gravity.CENTER
-                    if (n > 0) {
-                        text = if (n > 99) "99+" else n.toString()
-                        background = TodayDot(Look.fg(dark))
-                        typeface = android.graphics.Typeface.create(typeface, android.graphics.Typeface.BOLD)
-                    } else {
-                        text = ""
-                        background = RingDot(Look.dim(dark), 1.5f * resources.displayMetrics.density)
-                    }
-                    visibility = if (app != null) View.VISIBLE else View.INVISIBLE
-                    setOnClickListener(open); setOnLongClickListener(menu)
-                }
-                head.addView(badge, LinearLayout.LayoutParams(dotSize, dotSize).apply { marginEnd = dotGap })
-            }
             val t = text(26f, if (app == null) Look.dim(dark) else Look.fg(dark)).apply {
-                text = if (app == null) "pilih aplikasi" else Apps.label(prefs, app)
+                text = if (app == null) "pilih aplikasi" else Apps.labelWithCount(prefs, app, Look.dim(dark))
                 alpha = if (app == null) 0.6f else 1f
-                maxLines = 1
-                setPadding(0, v, 0, if (msgs.isEmpty()) v else Look.dp(this@MainActivity, 2))
-                setOnClickListener(open); setOnLongClickListener(menu)
+                val v = Look.dp(this@MainActivity, 11)
+                setPadding(0, v, 0, v)
+                setOnClickListener { if (app != null) Apps.launch(this@MainActivity, app) else openDrawer(slot) }
+                setOnLongClickListener { slotMenu(slot, app); true }
             }
-            head.addView(t, wrap())
-            val row = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                gravity = Look.gravity(prefs)
-                addView(head, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-            }
-            // pesan di bawah nama, rata dengan nama
-            val indent = if (withCount) dotSize + dotGap else 0
-            for ((k, pv) in msgs.withIndex()) {
-                val m = text(13f, Look.dim(dark)).apply {
-                    text = pv.text
-                    maxLines = 1
-                    ellipsize = android.text.TextUtils.TruncateAt.END
-                    gravity = Look.gravity(prefs)
-                    setPadding(indent, Look.dp(this@MainActivity, 1), 0,
-                        if (k == msgs.size - 1) v else Look.dp(this@MainActivity, 1))
-                    setOnClickListener {
-                        if (NotifService.open(this@MainActivity, pv)) Apps.bumpUsage(this@MainActivity, app!!)
-                        else Apps.launch(this@MainActivity, app!!)
-                    }
-                    setOnLongClickListener(menu)
-                }
-                row.addView(m, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-                if (k == 0) firstMsgs.add(m) else secondMsgs.add(m)
-            }
-            appsBox.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            appsBox.addView(t, wrap())
             homeAppViews.add(t)
-            homeRows.add(row)
-        }
-        // kalau tidak muat: sembunyikan pesan kedua dulu (dari bawah), lalu pesan pertama
-        if (firstMsgs.isNotEmpty()) appsBox.post {
-            var over = (0 until appsBox.childCount).sumOf { appsBox.getChildAt(it).height } - appsBox.height
-            for (m in secondMsgs.asReversed() + firstMsgs.asReversed()) {
-                if (over <= 0) break
-                over -= m.height
-                m.visibility = View.GONE
-            }
         }
         renderDock()
     }
@@ -812,16 +401,13 @@ class MainActivity : Activity() {
         dockViews.clear()
         val n = prefs.dockCount
         dock.visibility = if (n > 0) View.VISIBLE else View.GONE
-        // tab Finance punya deretan ikon sendiri (slot 10, 11, …), diatur seperti bar bawah biasa
-        val base = if (financeOpen) FIN_DOCK else 0
-        for (k in 0 until n) {
-            val i = base + k
+        for (i in 0 until n) {
             val slot = "dock_$i"
             val app = Apps.dockApp(prefs, i, allApps)
             val label = app?.let { Apps.dockLabel(prefs, i, it) }
             val v: View = if (prefs.dockText) {
-                text(13f, if (app == null) dockDim() else dockFg()).apply {
-                    text = if (app == null) "+" else Apps.labelWithCount(prefs, app, dockDim(), label)
+                text(13f, if (app == null) Look.dim(dark) else Look.fg(dark)).apply {
+                    text = if (app == null) "+" else Apps.labelWithCount(prefs, app, Look.dim(dark), label)
                     gravity = Gravity.CENTER
                     maxLines = 1
                     ellipsize = android.text.TextUtils.TruncateAt.END
@@ -830,7 +416,7 @@ class MainActivity : Activity() {
                 }
             } else {
                 GlyphView(this).apply {
-                    color = if (app == null) dockDim() else dockFg()
+                    color = if (app == null) Look.dim(dark) else Look.fg(dark)
                     iconSizePx = (Look.dp(this@MainActivity, 24) * Look.scale(prefs)).toInt()
                     if (app == null) { glyph = GlyphView.Glyph.LETTER; letter = "+" }
                     else {
@@ -857,7 +443,7 @@ class MainActivity : Activity() {
             when (w) {
                 0 -> openDrawer(slot)
                 1 -> {
-                    val glyphs = GlyphView.Glyph.entries.filter { it.pickable }
+                    val glyphs = GlyphView.Glyph.entries
                     val cur = prefs.dockGlyph(i)?.let { n -> glyphs.indexOfFirst { it.name == n } }?.takeIf { it >= 0 } ?: 0
                     Look.dialog(this, prefs).setTitle("Ikon")
                         .setSingleChoiceItems(glyphs.map { it.title }.toTypedArray(), cur) { d, g ->
@@ -907,29 +493,7 @@ class MainActivity : Activity() {
             })
             setOnEditorActionListener { _, _, _ -> shown.firstOrNull()?.let { choose(it) }; true }
         }
-        sortBtn = text(14f, Look.dim(dark), fixed = true).apply {
-            val ph = Look.dp(this@MainActivity, 12)
-            setPadding(ph, ph, 0, ph)
-            gravity = Gravity.CENTER_VERTICAL or Gravity.END
-            setOnClickListener { sortMenu() }
-            contentDescription = "urutan aplikasi"
-        }
-        val searchRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            addView(search, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-            addView(sortBtn, wrap())
-            addView(GlyphView(this@MainActivity).apply {
-                glyph = GlyphView.Glyph.SETTINGS
-                color = Look.dim(dark)
-                iconSizePx = Look.dp(this@MainActivity, 20)
-                val ph = Look.dp(this@MainActivity, 12)
-                setPadding(ph, ph, 0, ph)
-                contentDescription = "pengaturan"
-                setOnClickListener { startActivity(Intent(this@MainActivity, SettingsActivity::class.java)) }
-            }, wrap())
-        }
-        drawer.addView(searchRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        drawer.addView(search, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         list = ListView(this).apply {
             adapter = this@MainActivity.adapter
             divider = null
@@ -950,30 +514,13 @@ class MainActivity : Activity() {
             }
         })
         list.setOnTouchListener { _, ev -> closer.onTouchEvent(ev); false }
-        // daftar + strip huruf di kanan (menumpuk; daftar diberi jarak kanan agar tidak tertutup)
-        index = AlphaIndex(this).apply {
-            fg = Look.fg(dark); dim = Look.dim(dark); typeface = Look.typeface(prefs)
-            setPadding(0, Look.dp(this@MainActivity, 8), 0, Look.dp(this@MainActivity, 8))
-            onPick = { ch ->
-                val pos = Letters.nearestPresent(ch, shown.map { Apps.indexLetter(Apps.label(prefs, it)) })
-                if (pos >= 0) list.setSelection(pos)
-            }
-        }
-        val listBox = FrameLayout(this).apply {
-            addView(list, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-            addView(index, FrameLayout.LayoutParams(Look.dp(this@MainActivity, 76), ViewGroup.LayoutParams.MATCH_PARENT, Gravity.END))
-        }
-        drawer.addView(listBox, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        drawer.addView(list, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         root.addView(drawer, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
     }
 
     // ---------- Laci aplikasi ----------
 
     private fun openDrawer(slot: String?) {
-        if (financeOpen) {
-            financeView?.visibility = View.GONE
-            Look.applyBars(this, prefs)
-        }
         pickSlot = slot
         drawerTitle.text = when {
             slot == null -> ""
@@ -989,7 +536,6 @@ class MainActivity : Activity() {
         drawer.visibility = View.VISIBLE
         home.visibility = View.GONE
         stage?.visibility = View.GONE
-        birds?.visibility = View.GONE
         drawerOpen = true
         if (prefs.autoKeyboard) {
             search.requestFocus()
@@ -1005,13 +551,9 @@ class MainActivity : Activity() {
         search.clearFocus()
         drawer.visibility = View.GONE
         home.visibility = View.VISIBLE
+        stage?.visibility = View.VISIBLE
         drawerOpen = false
         pickSlot = null
-        if (financeOpen) renderFinance()   // kembali ke tab Finance (warna & bar ikut lagi)
-        else {
-            stage?.visibility = View.VISIBLE
-            birds?.visibility = View.VISIBLE
-        }
     }
 
     private fun filter() {
@@ -1019,13 +561,7 @@ class MainActivity : Activity() {
         val q = Apps.norm(search.text.toString())
         val hidden = prefs.hidden
         val visible = allApps.filter { it.key !in hidden }
-        val byName = compareBy<AppItem> { Apps.norm(Apps.label(prefs, it)) }
-        shown = if (q.isEmpty()) when (prefs.drawerSort) {
-            1 -> visible.sortedWith(byName.reversed())
-            2 -> Apps.usageCounts(this).let { u -> visible.sortedWith(compareByDescending<AppItem> { u[it.key] ?: 0 }.then(byName)) }
-            3 -> visible.sortedWith(compareByDescending<AppItem> { it.installed }.then(byName))
-            else -> visible.sortedWith(byName)
-        } else {
+        shown = if (q.isEmpty()) visible.sortedBy { Apps.norm(Apps.label(prefs, it)) } else {
             visible.mapNotNull { a ->
                 val n = Apps.norm(Apps.label(prefs, a))
                 val initials = Apps.label(prefs, a).split(' ', '-', '.').mapNotNull { w -> w.firstOrNull()?.lowercaseChar() }.joinToString("")
@@ -1038,27 +574,10 @@ class MainActivity : Activity() {
             }.sortedWith(compareBy({ it.first }, { Apps.norm(Apps.label(prefs, it.second)) })).map { it.second }
         }
         adapter.notifyDataSetChanged()
-        sortBtn.text = "⇅ " + SORT_NAMES[prefs.drawerSort.coerceIn(0, 3)]
-        sortBtn.visibility = if (q.isEmpty()) View.VISIBLE else View.GONE
-        // strip huruf hanya berguna saat urutan abjad dan tidak sedang mencari
-        val alpha = prefs.drawerIndex && q.isEmpty() && prefs.drawerSort <= 1 && shown.size > 12
-        index.visibility = if (alpha) View.VISIBLE else View.GONE
-        if (alpha) index.present = shown.map { Apps.indexLetter(Apps.label(prefs, it)) }.toSet()
-        val endPad = if (alpha) Look.dp(this, 36) else 0
-        list.setPadding(0, 0, endPad, 0)
-        list.clipToPadding = false
         if (q.isNotEmpty() && shown.size == 1 && prefs.autoLaunch && pickSlot == null) choose(shown[0])
     }
 
-    private fun sortMenu() {
-        val labels = arrayOf("A–Z", "Z–A", "Paling sering dibuka", "Baru dipasang")
-        Look.dialog(this, prefs).setTitle("Urutkan aplikasi")
-            .setSingleChoiceItems(labels, prefs.drawerSort.coerceIn(0, 3)) { d, w ->
-                prefs.drawerSort = w; d.dismiss(); filter(); list.setSelection(0)
-            }.show()
-    }
-
-        private fun choose(app: AppItem) {
+    private fun choose(app: AppItem) {
         val slot = pickSlot
         if (slot != null) {
             prefs.setSlot(slot, app.key)
@@ -1076,37 +595,13 @@ class MainActivity : Activity() {
         override fun getItem(p: Int) = shown[p]
         override fun getItemId(p: Int) = p.toLong()
         override fun getView(p: Int, convert: View?, parent: ViewGroup?): View {
-            // gaya daftar isi buku: Nama · · · · · · 3
-            val row = (convert as? LinearLayout) ?: LinearLayout(this@MainActivity).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Look.gravity(prefs)
+            val t = (convert as? TextView) ?: text(22f).apply {
                 val v = Look.dp(this@MainActivity, 12)
                 setPadding(0, v, 0, v)
-                // nomor urut di kiri, lebar tetap supaya nama-nama tetap sejajar
-                addView(text(14f, Look.dim(dark)).apply { gravity = Gravity.END },
-                    LinearLayout.LayoutParams((Look.dp(this@MainActivity, 26) * Look.scale(prefs)).toInt(), ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                        marginEnd = Look.dp(this@MainActivity, 14)
-                    })
-                addView(text(22f).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }, wrap())
-                addView(LeaderView(this@MainActivity).apply { color = Look.dim(dark) },
-                    LinearLayout.LayoutParams(0, Look.dp(this@MainActivity, 4), 1f).apply {
-                        marginStart = Look.dp(this@MainActivity, 10); marginEnd = Look.dp(this@MainActivity, 10)
-                    })
-                addView(text(16f, Look.dim(dark)), wrap())
+                gravity = Look.gravity(prefs)
             }
-            val app = shown[p]
-            val n = if (prefs.notifCount) NotifService.count(app) else 0
-            (row.getChildAt(0) as TextView).apply {
-                text = (p + 1).toString()
-                visibility = if (prefs.drawerNumbers) View.VISIBLE else View.GONE
-            }
-            (row.getChildAt(1) as TextView).text = Apps.label(prefs, app)
-            row.getChildAt(2).visibility = if (n > 0) View.VISIBLE else View.GONE
-            (row.getChildAt(3) as TextView).apply {
-                text = if (n > 99) "99+" else n.toString()
-                visibility = if (n > 0) View.VISIBLE else View.GONE
-            }
-            return row
+            t.text = Apps.labelWithCount(prefs, shown[p], Look.dim(dark))
+            return t
         }
     }
 
@@ -1159,7 +654,6 @@ class MainActivity : Activity() {
 
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
         if (drawerOpen) return super.dispatchTouchEvent(ev)
-        if (ev.actionMasked == MotionEvent.ACTION_DOWN) birds?.scareAt(ev.rawX, ev.rawY)
         flung = false
         gestures.onTouchEvent(ev)
         if (flung) {
@@ -1172,16 +666,10 @@ class MainActivity : Activity() {
         return super.dispatchTouchEvent(ev)
     }
 
-    /** Apakah titik layar ini ada di salah satu baris aplikasi beranda (jumlah, nama, atau pesan)? */
-    private fun onHomeRow(rawX: Float, rawY: Float): Boolean {
-        val r = Rect()
-        return homeRows.any { it.getGlobalVisibleRect(r) && r.contains(rawX.toInt(), rawY.toInt()) }
-    }
-
     private fun onAppText(e: MotionEvent): Boolean {
         val r = Rect()
         if (stage?.hitCat(e.rawX, e.rawY) == true) return true
-        return (homeAppViews + homeRows + dockViews + listOfNotNull(cat)).any { it.getGlobalVisibleRect(r) && r.contains(e.rawX.toInt(), e.rawY.toInt()) }
+        return (homeAppViews + dockViews + listOfNotNull(cat)).any { it.getGlobalVisibleRect(r) && r.contains(e.rawX.toInt(), e.rawY.toInt()) }
     }
 
     private inner class HomeGestures : GestureDetector.SimpleOnGestureListener() {
@@ -1192,30 +680,22 @@ class MainActivity : Activity() {
             val dx = e2.x - e1.x
             val dy = e2.y - e1.y
             val min = Look.dp(this@MainActivity, 70)
-            if (financeOpen) {
-                // di tab Finance hanya geser kanan (kembali ke beranda); geser atas-bawah untuk menggulir
-                if (abs(dx) > abs(dy) && dx > min) { flung = true; closeFinance() }
-                return flung
-            }
             if (abs(dy) > abs(dx)) {
                 if (dy < -min) { flung = true; openDrawer(null) }
                 else if (dy > min) { flung = true; if (prefs.swipeDownSearch) openDrawer(null) else expandNotifications() }
             } else {
-                if (dx < -min && prefs.financeUrl != null && prefs.slot("swipeLeft") == null) { flung = true; openFinance() }
-                else if (dx < -min) { flung = true; swipeApp("swipeLeft") }
+                if (dx < -min) { flung = true; swipeApp("swipeLeft") }
                 else if (dx > min) { flung = true; swipeApp("swipeRight") }
             }
             return flung
         }
 
         override fun onDoubleTap(e: MotionEvent): Boolean {
-            if (financeOpen) return false
             if (prefs.doubleTapLock && !onAppText(e)) lockScreen()
             return true
         }
 
         override fun onLongPress(e: MotionEvent) {
-            if (financeOpen) return
             if (!onAppText(e)) startActivity(Intent(this@MainActivity, SettingsActivity::class.java))
         }
     }
@@ -1301,8 +781,5 @@ class MainActivity : Activity() {
 
     companion object {
         const val MAX_HOME = 6
-        /** Slot bar bawah untuk tab Finance mulai dari nomor ini. */
-        const val FIN_DOCK = 10
-        val SORT_NAMES = listOf("A–Z", "Z–A", "Sering", "Baru")
     }
 }

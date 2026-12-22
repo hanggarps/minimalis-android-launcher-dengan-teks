@@ -23,9 +23,6 @@ Butuh Android 8.0 atau lebih baru. Kunci layar dengan ketuk dua kali butuh Andro
 | Ketuk jam / tanggal | buka Alarm / Kalender |
 
 Di laci aplikasi, tekan lama nama aplikasi untuk: ganti nama, sembunyikan, info aplikasi, copot.
-Ketuk **⇅** di samping kotak pencarian untuk mengganti urutan.
-
-![Beranda](docs/beranda-1.16-preview.png)
 
 ## Fitur
 - Bagian atas bergaya kalender: tanggal + jam kecil di pojok, kalender bulan (hari ini dilingkari), bar baterai (bulat, kotak, atau hati) berukuran tetap; atau gaya jam besar
@@ -39,24 +36,8 @@ Ketuk **⇅** di samping kotak pencarian untuk mengganti urutan.
 - Baterai dan cuaca (Open-Meteo, tanpa izin lokasi, kota diketik manual)
 - Status bar bisa disembunyikan
 - Kucing dot matrix: mode "Jalan-jalan" (berkeliaran, memanjat dinding, melompat ke atas tulisan, jatuh, tidur) atau "Diam di bawah"
-- Beranda: bulatan kosong di kiri nama aplikasi, berisi angka kalau ada notifikasi; laci: angka di kanan bergaya daftar isi buku
-- Dua pesan notifikasi terakhir di bawah nama aplikasi di beranda; ketuk pesannya untuk langsung membuka percakapan itu
-  (keduanya butuh izin Akses notifikasi; isinya hanya ditampilkan di layar, tidak disimpan atau dikirim)
-- Baris "sedang berlangsung" di bawah cuaca: gelombang dot matrix acak, judul dan penyanyi, tombol ⏮ ⏯ ⏭.
-  Tetap tampil saat lagu dijeda selama aplikasi musiknya masih aktif. Saat telepon: nama dan durasi.
-- Dua burung pipit dot matrix (opsional) yang terbang, hinggap di atas nama aplikasi atau kalender, dan turun ke bawah.
-- Laci aplikasi: nomor urut di kiri, tombol pengaturan di kanan atas, strip huruf A–Z di kanan untuk melompat, dan urutan A–Z, Z–A, paling sering dibuka, atau baru dipasang
+- Jumlah notifikasi kecil di samping nama aplikasi (butuh izin Akses notifikasi; hanya dihitung, isinya tidak disimpan)
 - Mendukung profil kerja (aplikasi kerja ditandai "·kerja")
-
-## Tab Finance
-
-Ringkasan keuangan untuk dibaca cepat, di tab kedua beranda (ketuk blok **Home | Finance** di atas ikon bar bawah, atau geser kiri kalau geser kiri belum dipakai untuk aplikasi). Isinya surplus/defisit bulan ini, masuk, keluar dan jumlah job, grafik 12 bulan, jadwal job ke depan dengan sisa tagihan, saldo per akun dan per sumber dana, kategori, serta setoran tabungan. Ketuk **◐** untuk berganti antara mono dot matrix dan berwarna seperti dashboard aslinya.
-
-![Tab Finance](docs/finance-1.17-preview.png)
-
-Jadwal motret juga muncul di kalender beranda: tanggal yang ada job diberi titik kecil di bawahnya, dan bila diketuk tampil daftar job hari itu (jam, jenis, nama, lokasi, status bayar). Tab Finance punya deretan ikon bar bawahnya sendiri, misalnya untuk aplikasi bank atau dompet digital. Ketuk **+** untuk mengisi, tahan untuk mengganti aplikasi, ikon, atau nama.
-
-Datanya diambil dari Google Sheets lewat skrip Apps Script milikmu sendiri ([`apps-script/Code.gs`](apps-script/Code.gs)). Skrip itu hanya membaca sheet, dan ringkasan hanya dikirim ke tautan yang membawa kunci rahasia. Langkah pemasangannya ada di bagian atas file itu. Isi ID sheet-mu di `FILES`, lalu tempel URL aplikasi web beserta `?k=kunci` di Pengaturan, bagian finance, Tautan Apps Script. Data terakhir disimpan di HP, jadi tab ini tetap terbaca tanpa sinyal, dan diperbarui otomatis bila sudah lebih dari 10 menit.
 
 ## Kunci layar dengan ketuk dua kali
 Fitur ini memakai layanan Aksesibilitas yang hanya mengunci layar. Aktifkan di

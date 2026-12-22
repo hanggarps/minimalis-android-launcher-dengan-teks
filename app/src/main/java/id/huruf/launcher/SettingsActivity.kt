@@ -106,36 +106,29 @@ class SettingsActivity : Activity() {
         row("Kucing dot matrix", catNames[prefs.catMode.coerceIn(0, 2)]) {
             choose("Kucing dot matrix", catNames, prefs.catMode) { prefs.catMode = it }
         }
-        toggle("Burung pipit (dua, terbang dan hinggap)", prefs.birds) { prefs.birds = it }
-        fun notifState(on: Boolean) = when {
-            !on -> "mati"
-            NotifService.hasAccess(this) -> "aktif"
-            else -> "aktif, tapi akses notifikasi belum diberikan"
-        }
-        row("Jumlah notifikasi di kiri nama aplikasi", notifState(prefs.notifCount)) {
+        row(
+            "Jumlah notifikasi di samping nama aplikasi",
+            when {
+                !prefs.notifCount -> "mati"
+                NotifService.hasAccess(this) -> "aktif"
+                else -> "aktif, tapi akses notifikasi belum diberikan"
+            },
+        ) {
             prefs.notifCount = !prefs.notifCount
-            if (prefs.notifCount) askNotifAccess()
-            render()
-        }
-        row("Pesan notifikasi singkat di samping nama aplikasi", notifState(prefs.notifPreview)) {
-            prefs.notifPreview = !prefs.notifPreview
-            if (prefs.notifPreview) askNotifAccess()
-            render()
-        }
-
-        section("sedang berlangsung")
-        row("Musik & panggilan di beranda", if (prefs.nowPlaying) "aktif" else "mati") {
-            prefs.nowPlaying = !prefs.nowPlaying
-            if (prefs.nowPlaying) askNotifAccess()
-            render()
-        }
-
-        section("finance")
-        row("Tautan Apps Script", if (prefs.financeUrl != null) "terpasang (ketuk untuk ganti)" else "mati (ketuk untuk mengisi)") { financeUrl() }
-        if (prefs.financeUrl != null) {
-            row("Warna tab Finance", if (prefs.financeColor) "berwarna" else "mono dot matrix") {
-                prefs.financeColor = !prefs.financeColor; render()
+            if (prefs.notifCount && !NotifService.hasAccess(this)) {
+                Look.dialog(this, prefs)
+                    .setTitle("Akses notifikasi")
+                    .setMessage(
+                        "Supaya bisa menghitung notifikasi, izinkan Huruf di menu Akses notifikasi. " +
+                            "Huruf hanya menghitung jumlahnya, tidak menyimpan atau mengirim isi notifikasi ke mana pun.",
+                    )
+                    .setPositiveButton("Buka pengaturan") { _, _ ->
+                        tryStart(Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS"))
+                    }
+                    .setNegativeButton("Nanti", null)
+                    .show()
             }
+            render()
         }
 
         section("cuaca")
@@ -151,12 +144,6 @@ class SettingsActivity : Activity() {
         section("laci aplikasi")
         toggle("Buka otomatis jika hasil tinggal satu", prefs.autoLaunch) { prefs.autoLaunch = it }
         toggle("Keyboard langsung muncul", prefs.autoKeyboard) { prefs.autoKeyboard = it }
-        val sorts = listOf("A–Z", "Z–A", "Paling sering dibuka", "Baru dipasang")
-        row("Urutan aplikasi", sorts[prefs.drawerSort.coerceIn(0, 3)]) {
-            choose("Urutan aplikasi", sorts, prefs.drawerSort) { prefs.drawerSort = it }
-        }
-        toggle("Strip huruf A–Z di kanan", prefs.drawerIndex) { prefs.drawerIndex = it }
-        toggle("Nomor urut aplikasi", prefs.drawerNumbers) { prefs.drawerNumbers = it }
 
         section("gestur")
         row("Geser ke atas", "laci aplikasi") {}
@@ -192,7 +179,7 @@ class SettingsActivity : Activity() {
         row("Tekan lama di beranda", "pengaturan ini") {}
 
         section("tentang")
-        row("Huruf 1.19", "launcher minimalis, hanya teks") {}
+        row("Huruf 1.11", "launcher minimalis, hanya teks") {}
     }
 
     // ---------- Komponen ----------
@@ -208,21 +195,6 @@ class SettingsActivity : Activity() {
             text = s
             setPadding(0, Look.dp(this@SettingsActivity, 24), 0, Look.dp(this@SettingsActivity, 8))
         })
-    }
-
-    private fun askNotifAccess() {
-        if (NotifService.hasAccess(this)) return
-        Look.dialog(this, prefs)
-            .setTitle("Akses notifikasi")
-            .setMessage(
-                "Supaya bisa menampilkan jumlah dan pesan notifikasi, izinkan Huruf di menu Akses notifikasi. " +
-                    "Isi notifikasi hanya ditampilkan di layar ini, tidak disimpan atau dikirim ke mana pun.",
-            )
-            .setPositiveButton("Buka pengaturan") { _, _ ->
-                tryStart(Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS"))
-            }
-            .setNegativeButton("Nanti", null)
-            .show()
     }
 
     private fun section(s: String) {
@@ -392,40 +364,6 @@ class SettingsActivity : Activity() {
                         else { prefs.hidden = prefs.hidden - app.key; render() }
                     }.show()
             }.show()
-    }
-
-    private fun financeUrl() {
-        val input = EditText(this).apply {
-            hint = "https://script.google.com/macros/s/…/exec?k=…"
-            setText(prefs.financeUrl ?: "")
-            setSingleLine()
-        }
-        val frame = FrameLayout(this).apply {
-            val p = Look.dp(this@SettingsActivity, 20)
-            setPadding(p, p / 2, p, 0)
-            addView(input)
-        }
-        Look.dialog(this, prefs).setTitle("Tautan Apps Script Finance").setView(frame)
-            .setMessage("Tempel URL aplikasi web dari Apps Script beserta ?k=kunci. Kosongkan untuk mematikan tab Finance.")
-            .setPositiveButton("Simpan") { _, _ ->
-                val u = input.text.toString().trim()
-                when {
-                    u.isEmpty() -> { prefs.financeUrl = null; Finance.clear(this); toast("Tab Finance dimatikan") }
-                    !u.startsWith("https://script.google.com/") -> toast("Tautan harus diawali https://script.google.com/")
-                    !u.contains("k=") -> toast("Tautan belum memuat ?k=kunci")
-                    else -> {
-                        prefs.financeUrl = u; Finance.clear(this)
-                        toast("Mencoba tautan…")
-                        io.execute {
-                            val err = Finance.fetch(applicationContext, u)
-                            ui.post { toast(err ?: "Tersambung. Geser kiri atau ketuk \"finance\" di beranda."); render() }
-                        }
-                    }
-                }
-                render()
-            }
-            .setNegativeButton("Batal", null)
-            .show()
     }
 
     private fun weatherCity() {
