@@ -341,6 +341,34 @@ class FinancePage(
             for ((n, v) in data.tabungan) box.addView(barRow(n, kotlin.math.abs(v).toFloat() / mx, Money.rpk(v),
                 if (pal.colored) pal.inC else pal.ink), full())
         }
+
+        // ---------- saran ----------
+        val tips = Advice.tips(data, cur)
+        if (tips.isNotEmpty()) {
+            section(box, "saran")
+            val d = ctx.resources.displayMetrics.density
+            for (t in tips) {
+                val c = when (t.level) {
+                    Advice.Level.BAD -> pal.neg; Advice.Level.WARN -> pal.warn
+                    Advice.Level.GOOD -> pal.ok; Advice.Level.INFO -> pal.inC
+                }
+                box.addView(LinearLayout(ctx).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    setPadding(0, dp(6), 0, dp(6))
+                    // tanda: mono = titik penuh (penting) / bulatan kosong (info, bagus); warna = sesuai tingkat
+                    val solid = pal.colored || t.level == Advice.Level.BAD || t.level == Advice.Level.WARN
+                    addView(View(ctx).apply {
+                        background = if (solid) TodayDot(if (pal.colored) c else pal.ink) else RingDot(pal.ink, 1.2f * d)
+                    }, LinearLayout.LayoutParams(dp(8), dp(8)).apply { topMargin = dp(5); marginEnd = dp(10) })
+                    addView(text(13.5f).apply { text = t.text; setLineSpacing(0f, 1.15f) },
+                        LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                }, full())
+            }
+            box.addView(text(11f, pal.soft).apply {
+                text = "saran otomatis dari angka laporanmu, dihitung di HP. bukan nasihat keuangan profesional."
+                setPadding(0, dp(10), 0, 0)
+            }, full())
+        }
         return page
     }
 

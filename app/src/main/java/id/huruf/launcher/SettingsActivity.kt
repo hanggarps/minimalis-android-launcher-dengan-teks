@@ -192,7 +192,7 @@ class SettingsActivity : Activity() {
         row("Tekan lama di beranda", "pengaturan ini") {}
 
         section("tentang")
-        row("Huruf 1.19", "launcher minimalis, hanya teks") {}
+        row("Huruf 1.20", "launcher minimalis, hanya teks") {}
     }
 
     // ---------- Komponen ----------

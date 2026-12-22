@@ -56,6 +56,8 @@ Ringkasan keuangan untuk dibaca cepat, di tab kedua beranda (ketuk blok **Home |
 
 Jadwal motret juga muncul di kalender beranda: tanggal yang ada job diberi titik kecil di bawahnya, dan bila diketuk tampil daftar job hari itu (jam, jenis, nama, lokasi, status bayar). Tab Finance punya deretan ikon bar bawahnya sendiri, misalnya untuk aplikasi bank atau dompet digital. Ketuk **+** untuk mengisi, tahan untuk mengganti aplikasi, ikon, atau nama.
 
+Di paling bawah tab Finance ada **saran** otomatis dari angkamu sendiri, dihitung di HP: defisit atau rasio pengeluaran, pengeluaran dan kategori yang naik dibanding rata-rata 3 bulan, dana darurat (saldo dibanding pengeluaran bulanan), sisa tagihan yang perlu ditagih, bulan tanpa job, saldo minus, dan setoran tabungan.
+
 Datanya diambil dari Google Sheets lewat skrip Apps Script milikmu sendiri ([`apps-script/Code.gs`](apps-script/Code.gs)). Skrip itu hanya membaca sheet, dan ringkasan hanya dikirim ke tautan yang membawa kunci rahasia. Langkah pemasangannya ada di bagian atas file itu. Isi ID sheet-mu di `FILES`, lalu tempel URL aplikasi web beserta `?k=kunci` di Pengaturan, bagian finance, Tautan Apps Script. Data terakhir disimpan di HP, jadi tab ini tetap terbaca tanpa sinyal, dan diperbarui otomatis bila sudah lebih dari 10 menit.
 
 ## Kunci layar dengan ketuk dua kali
