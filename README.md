@@ -23,6 +23,9 @@ Butuh Android 8.0 atau lebih baru. Kunci layar dengan ketuk dua kali butuh Andro
 | Ketuk jam / tanggal | buka Alarm / Kalender |
 
 Di laci aplikasi, tekan lama nama aplikasi untuk: ganti nama, sembunyikan, info aplikasi, copot.
+Ketuk **⇅** di samping kotak pencarian untuk mengganti urutan.
+
+![Pesan notifikasi dan strip huruf](docs/pesan-dan-laci-preview.png)
 
 ## Fitur
 - Bagian atas bergaya kalender: tanggal + jam kecil di pojok, kalender bulan (hari ini dilingkari), bar baterai (bulat, kotak, atau hati) berukuran tetap; atau gaya jam besar
@@ -36,7 +39,10 @@ Di laci aplikasi, tekan lama nama aplikasi untuk: ganti nama, sembunyikan, info 
 - Baterai dan cuaca (Open-Meteo, tanpa izin lokasi, kota diketik manual)
 - Status bar bisa disembunyikan
 - Kucing dot matrix: mode "Jalan-jalan" (berkeliaran, memanjat dinding, melompat ke atas tulisan, jatuh, tidur) atau "Diam di bawah"
-- Jumlah notifikasi kecil di samping nama aplikasi (butuh izin Akses notifikasi; hanya dihitung, isinya tidak disimpan)
+- Jumlah notifikasi kecil di samping nama aplikasi
+- Pesan notifikasi terbaru di bawah nama aplikasi di beranda; ketuk pesannya untuk langsung membuka percakapan itu
+  (keduanya butuh izin Akses notifikasi; isinya hanya ditampilkan di layar, tidak disimpan atau dikirim)
+- Laci aplikasi: strip huruf A–Z di kanan untuk melompat, dan urutan A–Z, Z–A, paling sering dibuka, atau baru dipasang
 - Mendukung profil kerja (aplikasi kerja ditandai "·kerja")
 
 ## Kunci layar dengan ketuk dua kali

@@ -106,28 +106,19 @@ class SettingsActivity : Activity() {
         row("Kucing dot matrix", catNames[prefs.catMode.coerceIn(0, 2)]) {
             choose("Kucing dot matrix", catNames, prefs.catMode) { prefs.catMode = it }
         }
-        row(
-            "Jumlah notifikasi di samping nama aplikasi",
-            when {
-                !prefs.notifCount -> "mati"
-                NotifService.hasAccess(this) -> "aktif"
-                else -> "aktif, tapi akses notifikasi belum diberikan"
-            },
-        ) {
+        fun notifState(on: Boolean) = when {
+            !on -> "mati"
+            NotifService.hasAccess(this) -> "aktif"
+            else -> "aktif, tapi akses notifikasi belum diberikan"
+        }
+        row("Jumlah notifikasi di samping nama aplikasi", notifState(prefs.notifCount)) {
             prefs.notifCount = !prefs.notifCount
-            if (prefs.notifCount && !NotifService.hasAccess(this)) {
-                Look.dialog(this, prefs)
-                    .setTitle("Akses notifikasi")
-                    .setMessage(
-                        "Supaya bisa menghitung notifikasi, izinkan Huruf di menu Akses notifikasi. " +
-                            "Huruf hanya menghitung jumlahnya, tidak menyimpan atau mengirim isi notifikasi ke mana pun.",
-                    )
-                    .setPositiveButton("Buka pengaturan") { _, _ ->
-                        tryStart(Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS"))
-                    }
-                    .setNegativeButton("Nanti", null)
-                    .show()
-            }
+            if (prefs.notifCount) askNotifAccess()
+            render()
+        }
+        row("Pesan notifikasi di bawah nama aplikasi", notifState(prefs.notifPreview)) {
+            prefs.notifPreview = !prefs.notifPreview
+            if (prefs.notifPreview) askNotifAccess()
             render()
         }
 
@@ -144,6 +135,11 @@ class SettingsActivity : Activity() {
         section("laci aplikasi")
         toggle("Buka otomatis jika hasil tinggal satu", prefs.autoLaunch) { prefs.autoLaunch = it }
         toggle("Keyboard langsung muncul", prefs.autoKeyboard) { prefs.autoKeyboard = it }
+        val sorts = listOf("A–Z", "Z–A", "Paling sering dibuka", "Baru dipasang")
+        row("Urutan aplikasi", sorts[prefs.drawerSort.coerceIn(0, 3)]) {
+            choose("Urutan aplikasi", sorts, prefs.drawerSort) { prefs.drawerSort = it }
+        }
+        toggle("Strip huruf A–Z di kanan", prefs.drawerIndex) { prefs.drawerIndex = it }
 
         section("gestur")
         row("Geser ke atas", "laci aplikasi") {}
@@ -179,7 +175,7 @@ class SettingsActivity : Activity() {
         row("Tekan lama di beranda", "pengaturan ini") {}
 
         section("tentang")
-        row("Huruf 1.11", "launcher minimalis, hanya teks") {}
+        row("Huruf 1.12", "launcher minimalis, hanya teks") {}
     }
 
     // ---------- Komponen ----------
@@ -195,6 +191,21 @@ class SettingsActivity : Activity() {
             text = s
             setPadding(0, Look.dp(this@SettingsActivity, 24), 0, Look.dp(this@SettingsActivity, 8))
         })
+    }
+
+    private fun askNotifAccess() {
+        if (NotifService.hasAccess(this)) return
+        Look.dialog(this, prefs)
+            .setTitle("Akses notifikasi")
+            .setMessage(
+                "Supaya bisa menampilkan jumlah dan pesan notifikasi, izinkan Huruf di menu Akses notifikasi. " +
+                    "Isi notifikasi hanya ditampilkan di layar ini, tidak disimpan atau dikirim ke mana pun.",
+            )
+            .setPositiveButton("Buka pengaturan") { _, _ ->
+                tryStart(Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS"))
+            }
+            .setNegativeButton("Nanti", null)
+            .show()
     }
 
     private fun section(s: String) {

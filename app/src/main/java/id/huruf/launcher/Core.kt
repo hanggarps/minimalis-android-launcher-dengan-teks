@@ -28,6 +28,8 @@ data class AppItem(
     val user: UserHandle,
     val serial: Long,
     val isWork: Boolean,
+    /** Waktu pertama dipasang (ms), untuk urutan "baru dipasang". */
+    val installed: Long = 0L,
 ) {
     val key: String get() = "$pkg/$cls/$serial"
 }
@@ -90,6 +92,12 @@ class Prefs(ctx: Context) {
     fun setDockLabel(i: Int, v: String?) = put("dockLabel_$i", v?.trim()?.ifEmpty { null })
     var notifCount get() = bool("notifCount", false); set(v) = put("notifCount", v)
     var swipeDownSearch get() = bool("swipeDownSearch", false); set(v) = put("swipeDownSearch", v)
+    /** Isi notifikasi terbaru ditampilkan kecil di bawah nama aplikasi di beranda. */
+    var notifPreview get() = bool("notifPreview", false); set(v) = put("notifPreview", v)
+    /** Urutan laci: 0 A–Z, 1 Z–A, 2 paling sering dibuka, 3 baru dipasang. */
+    var drawerSort get() = int("drawerSort", 0); set(v) = put("drawerSort", v)
+    /** Strip huruf A–Z di kanan laci. */
+    var drawerIndex get() = bool("drawerIndex", true); set(v) = put("drawerIndex", v)
 
     var weatherCity get() = str("weatherCity"); set(v) = put("weatherCity", v)
     var weatherLat get() = sp.getFloat("weatherLat", 0f); set(v) = put("weatherLat", v)
@@ -120,7 +128,7 @@ object Apps {
             for (a in list) {
                 val ci = a.componentName
                 if (ci.packageName == ctx.packageName) continue
-                out.add(AppItem(a.label.toString(), ci.packageName, ci.className, user, serial, user != me))
+                out.add(AppItem(a.label.toString(), ci.packageName, ci.className, user, serial, user != me, a.firstInstallTime))
             }
         }
         return out.sortedWith(compareBy({ norm(it.label) }, { it.isWork }))
@@ -129,6 +137,7 @@ object Apps {
     fun launch(ctx: Context, app: AppItem): Boolean = try {
         ctx.getSystemService(LauncherApps::class.java)
             .startMainActivity(ComponentName(app.pkg, app.cls), app.user, null, null)
+        bumpUsage(ctx, app)
         true
     } catch (e: Exception) {
         Toast.makeText(ctx, "Tidak bisa membuka ${app.label}", Toast.LENGTH_SHORT).show()
@@ -182,6 +191,20 @@ object Apps {
         sb.setSpan(android.text.style.RelativeSizeSpan(0.6f), start, sb.length, 0)
         sb.setSpan(android.text.style.SuperscriptSpan(), start, sb.length, 0)
         return sb
+    }
+
+    // ---- berapa kali tiap aplikasi dibuka (hanya di HP ini), untuk urutan "paling sering" ----
+    private fun usage(ctx: Context) = ctx.getSharedPreferences("huruf_usage", Context.MODE_PRIVATE)
+    fun bumpUsage(ctx: Context, app: AppItem) {
+        val u = usage(ctx); u.edit().putInt(app.key, u.getInt(app.key, 0) + 1).apply()
+    }
+    fun usageCounts(ctx: Context): Map<String, Int> =
+        usage(ctx).all.mapNotNull { (k, v) -> (v as? Int)?.let { k to it } }.toMap()
+
+    /** Huruf indeks untuk sebuah label: A–Z, atau # untuk selain huruf latin. */
+    fun indexLetter(label: String): Char {
+        val c = norm(label).firstOrNull()?.uppercaseChar() ?: return '#'
+        return if (c in 'A'..'Z') c else '#'
     }
 
     fun norm(s: String): String =

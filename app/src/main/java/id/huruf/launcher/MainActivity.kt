@@ -47,6 +47,8 @@ class MainActivity : Activity() {
     private lateinit var drawerTitle: TextView
     private lateinit var search: EditText
     private lateinit var list: ListView
+    private lateinit var sortBtn: TextView
+    private lateinit var index: AlphaIndex
     private lateinit var gestures: GestureDetector
 
     private val ui = Handler(Looper.getMainLooper())
@@ -379,19 +381,56 @@ class MainActivity : Activity() {
         appsBox.removeAllViews()
         homeAppViews.clear()
         val byKey = allApps.associateBy { it.key }
+        val withPreview = prefs.notifPreview
+        val previews = ArrayList<TextView>()
+        val v = Look.dp(this, 11)
         for (i in 0 until prefs.homeCount.coerceAtMost(MAX_HOME)) {
             val slot = "home_$i"
             val app = prefs.slot(slot)?.let { byKey[it] }
             val t = text(26f, if (app == null) Look.dim(dark) else Look.fg(dark)).apply {
                 text = if (app == null) "pilih aplikasi" else Apps.labelWithCount(prefs, app, Look.dim(dark))
                 alpha = if (app == null) 0.6f else 1f
-                val v = Look.dp(this@MainActivity, 11)
                 setPadding(0, v, 0, v)
                 setOnClickListener { if (app != null) Apps.launch(this@MainActivity, app) else openDrawer(slot) }
                 setOnLongClickListener { slotMenu(slot, app); true }
             }
-            appsBox.addView(t, wrap())
+            val pv = if (withPreview && app != null) NotifService.preview(app) else null
+            if (pv == null) {
+                appsBox.addView(t, wrap())
+            } else {
+                // nama + pesan terbaru di bawahnya, seperti pratinjau notifikasi
+                t.setPadding(0, v * 3 / 4, 0, Look.dp(this, 2))
+                val msg = text(13f, Look.dim(dark)).apply {
+                    text = pv.text
+                    maxLines = 1
+                    ellipsize = android.text.TextUtils.TruncateAt.END
+                    gravity = Look.gravity(prefs)
+                    setPadding(0, 0, 0, v * 3 / 4)
+                    setOnClickListener {
+                        if (NotifService.open(this@MainActivity, pv)) Apps.bumpUsage(this@MainActivity, app!!)
+                        else Apps.launch(this@MainActivity, app!!)
+                    }
+                    setOnLongClickListener { slotMenu(slot, app); true }
+                }
+                val col = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    gravity = Look.gravity(prefs)
+                    addView(t, wrap())
+                    addView(msg, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+                }
+                appsBox.addView(col, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+                previews.add(msg)
+            }
             homeAppViews.add(t)
+        }
+        // kalau tidak muat, sembunyikan pesan dari slot paling bawah dulu
+        if (previews.isNotEmpty()) appsBox.post {
+            var over = (0 until appsBox.childCount).sumOf { appsBox.getChildAt(it).height } - appsBox.height
+            for (m in previews.asReversed()) {
+                if (over <= 0) break
+                over -= m.height
+                m.visibility = View.GONE
+            }
         }
         renderDock()
     }
@@ -493,7 +532,20 @@ class MainActivity : Activity() {
             })
             setOnEditorActionListener { _, _, _ -> shown.firstOrNull()?.let { choose(it) }; true }
         }
-        drawer.addView(search, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        sortBtn = text(14f, Look.dim(dark), fixed = true).apply {
+            val ph = Look.dp(this@MainActivity, 12)
+            setPadding(ph, ph, 0, ph)
+            gravity = Gravity.CENTER_VERTICAL or Gravity.END
+            setOnClickListener { sortMenu() }
+            contentDescription = "urutan aplikasi"
+        }
+        val searchRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            addView(search, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            addView(sortBtn, wrap())
+        }
+        drawer.addView(searchRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         list = ListView(this).apply {
             adapter = this@MainActivity.adapter
             divider = null
@@ -514,7 +566,20 @@ class MainActivity : Activity() {
             }
         })
         list.setOnTouchListener { _, ev -> closer.onTouchEvent(ev); false }
-        drawer.addView(list, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        // daftar + strip huruf di kanan (menumpuk; daftar diberi jarak kanan agar tidak tertutup)
+        index = AlphaIndex(this).apply {
+            fg = Look.fg(dark); dim = Look.dim(dark); typeface = Look.typeface(prefs)
+            setPadding(0, Look.dp(this@MainActivity, 8), 0, Look.dp(this@MainActivity, 8))
+            onPick = { ch ->
+                val pos = Letters.nearestPresent(ch, shown.map { Apps.indexLetter(Apps.label(prefs, it)) })
+                if (pos >= 0) list.setSelection(pos)
+            }
+        }
+        val listBox = FrameLayout(this).apply {
+            addView(list, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+            addView(index, FrameLayout.LayoutParams(Look.dp(this@MainActivity, 76), ViewGroup.LayoutParams.MATCH_PARENT, Gravity.END))
+        }
+        drawer.addView(listBox, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         root.addView(drawer, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
     }
 
@@ -561,7 +626,13 @@ class MainActivity : Activity() {
         val q = Apps.norm(search.text.toString())
         val hidden = prefs.hidden
         val visible = allApps.filter { it.key !in hidden }
-        shown = if (q.isEmpty()) visible.sortedBy { Apps.norm(Apps.label(prefs, it)) } else {
+        val byName = compareBy<AppItem> { Apps.norm(Apps.label(prefs, it)) }
+        shown = if (q.isEmpty()) when (prefs.drawerSort) {
+            1 -> visible.sortedWith(byName.reversed())
+            2 -> Apps.usageCounts(this).let { u -> visible.sortedWith(compareByDescending<AppItem> { u[it.key] ?: 0 }.then(byName)) }
+            3 -> visible.sortedWith(compareByDescending<AppItem> { it.installed }.then(byName))
+            else -> visible.sortedWith(byName)
+        } else {
             visible.mapNotNull { a ->
                 val n = Apps.norm(Apps.label(prefs, a))
                 val initials = Apps.label(prefs, a).split(' ', '-', '.').mapNotNull { w -> w.firstOrNull()?.lowercaseChar() }.joinToString("")
@@ -574,10 +645,27 @@ class MainActivity : Activity() {
             }.sortedWith(compareBy({ it.first }, { Apps.norm(Apps.label(prefs, it.second)) })).map { it.second }
         }
         adapter.notifyDataSetChanged()
+        sortBtn.text = "⇅ " + SORT_NAMES[prefs.drawerSort.coerceIn(0, 3)]
+        sortBtn.visibility = if (q.isEmpty()) View.VISIBLE else View.GONE
+        // strip huruf hanya berguna saat urutan abjad dan tidak sedang mencari
+        val alpha = prefs.drawerIndex && q.isEmpty() && prefs.drawerSort <= 1 && shown.size > 12
+        index.visibility = if (alpha) View.VISIBLE else View.GONE
+        if (alpha) index.present = shown.map { Apps.indexLetter(Apps.label(prefs, it)) }.toSet()
+        val endPad = if (alpha) Look.dp(this, 36) else 0
+        list.setPadding(0, 0, endPad, 0)
+        list.clipToPadding = false
         if (q.isNotEmpty() && shown.size == 1 && prefs.autoLaunch && pickSlot == null) choose(shown[0])
     }
 
-    private fun choose(app: AppItem) {
+    private fun sortMenu() {
+        val labels = arrayOf("A–Z", "Z–A", "Paling sering dibuka", "Baru dipasang")
+        Look.dialog(this, prefs).setTitle("Urutkan aplikasi")
+            .setSingleChoiceItems(labels, prefs.drawerSort.coerceIn(0, 3)) { d, w ->
+                prefs.drawerSort = w; d.dismiss(); filter(); list.setSelection(0)
+            }.show()
+    }
+
+        private fun choose(app: AppItem) {
         val slot = pickSlot
         if (slot != null) {
             prefs.setSlot(slot, app.key)
@@ -781,5 +869,6 @@ class MainActivity : Activity() {
 
     companion object {
         const val MAX_HOME = 6
+        val SORT_NAMES = listOf("A–Z", "Z–A", "Sering", "Baru")
     }
 }
