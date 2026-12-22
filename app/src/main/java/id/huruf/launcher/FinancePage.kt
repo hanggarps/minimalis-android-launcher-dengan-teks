@@ -173,19 +173,18 @@ class FinancePage(
     }
 
     /** Isi halaman: [data] boleh null (belum pernah diambil); [status] = baris keterangan di atas. */
-    fun build(data: FinanceData?, status: String, tabs: View): View {
+    fun build(data: FinanceData?, status: String): View {
         val page = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(pal.bg)
         }
-        val box = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL; setPadding(0, dp(8), 0, dp(24)) }
+        val box = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL; setPadding(0, dp(8), 0, dp(16)) }
         val scroll = ScrollView(ctx).apply {
             isVerticalScrollBarEnabled = false
             overScrollMode = View.OVER_SCROLL_NEVER
             addView(box, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         }
         page.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
-        page.addView(tabs, full())
 
         // baris atas: ‹ bulan ›        warna/mono  ↻
         val cur = month ?: data?.today?.take(7) ?: Money.ym(java.util.Calendar.getInstance().get(java.util.Calendar.YEAR),

@@ -50,7 +50,7 @@ Ketuk **⇅** di samping kotak pencarian untuk mengganti urutan.
 
 ## Tab Finance
 
-Ringkasan keuangan untuk dibaca cepat, di tab kedua beranda (ketuk **finance** di bawah, atau geser kiri kalau geser kiri belum dipakai untuk aplikasi). Isinya surplus/defisit bulan ini, masuk, keluar dan jumlah job, grafik 12 bulan, jadwal job ke depan dengan sisa tagihan, saldo per akun dan per sumber dana, kategori, serta setoran tabungan. Ketuk **◐** untuk berganti antara mono dot matrix dan berwarna seperti dashboard aslinya.
+Ringkasan keuangan untuk dibaca cepat, di tab kedua beranda (ketuk blok **Home | Finance** di atas ikon bar bawah, atau geser kiri kalau geser kiri belum dipakai untuk aplikasi). Isinya surplus/defisit bulan ini, masuk, keluar dan jumlah job, grafik 12 bulan, jadwal job ke depan dengan sisa tagihan, saldo per akun dan per sumber dana, kategori, serta setoran tabungan. Ketuk **◐** untuk berganti antara mono dot matrix dan berwarna seperti dashboard aslinya.
 
 ![Tab Finance](docs/finance-1.17-preview.png)
 

@@ -6,6 +6,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.LauncherApps
 import android.graphics.Rect
+import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.BatteryManager
 import android.os.Build
@@ -78,6 +79,7 @@ class MainActivity : Activity() {
     private var finPage: FinancePage? = null
     private var finStatus = ""
     private var finLoading = false
+    private var homeTabs: View? = null
     private var pickSlot: String? = null
     private var flung = false
     private var dark = true
@@ -294,26 +296,54 @@ class MainActivity : Activity() {
 
     // ---------- Tab Beranda / Finance ----------
 
-    /** Baris tab di bawah: ● beranda   ○ finance */
-    private fun tabRow(onFinance: Boolean, fg: Int, dim: Int): View = LinearLayout(this).apply {
+    /**
+     * Tab Home / Finance: satu blok memanjang selebar deretan ikon bar bawah, tepat di atasnya.
+     * Tab aktif terisi penuh, tab lain hanya garis tipis.
+     */
+    private fun tabRow(onFinance: Boolean, fg: Int, dim: Int, bg: Int): View = LinearLayout(this).apply {
+        val d = resources.displayMetrics.density
         orientation = LinearLayout.HORIZONTAL
-        gravity = Gravity.CENTER
-        setPadding(0, Look.dp(this@MainActivity, 6), 0, 0)
-        fun tab(label: String, active: Boolean, go: () -> Unit) = LinearLayout(this@MainActivity).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            val p = Look.dp(this@MainActivity, 14)
-            setPadding(p, Look.dp(this@MainActivity, 6), p, Look.dp(this@MainActivity, 6))
-            addView(View(this@MainActivity).apply {
-                background = if (active) TodayDot(fg) else RingDot(dim, 1.2f * resources.displayMetrics.density)
-            },
-                LinearLayout.LayoutParams(Look.dp(this@MainActivity, 7), Look.dp(this@MainActivity, 7)).apply { marginEnd = Look.dp(this@MainActivity, 7) })
-            addView(text(13f, if (active) fg else dim, fixed = true).apply { text = label }, wrap())
-            setOnClickListener { go() }
+        val pad = Look.dp(this@MainActivity, 3)
+        setPadding(pad, pad, pad, pad)
+        background = GradientDrawable().apply {
+            cornerRadius = 14 * d
+            setStroke(Math.max(1, (1 * d).toInt()), dim)
         }
-        addView(tab("beranda", !onFinance) { closeFinance() }, wrap())
-        addView(tab("finance", onFinance) { openFinance() }, wrap())
+        fun tab(label: String, g: GlyphView.Glyph, active: Boolean, go: () -> Unit) = LinearLayout(this@MainActivity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            val ink = if (active) bg else dim
+            if (active) background = GradientDrawable().apply { cornerRadius = 11 * d; setColor(fg) }
+            addView(GlyphView(this@MainActivity).apply {
+                glyph = g; color = ink; iconSizePx = Look.dp(this@MainActivity, 18)
+            }, LinearLayout.LayoutParams(Look.dp(this@MainActivity, 20), Look.dp(this@MainActivity, 20)).apply {
+                marginEnd = Look.dp(this@MainActivity, 8)
+            })
+            addView(text(14f, ink, fixed = true).apply { text = label }, wrap())
+            setOnClickListener { go() }
+            contentDescription = label
+        }
+        val lp = { LinearLayout.LayoutParams(0, Look.dp(this@MainActivity, 36), 1f) }
+        addView(tab("Home", GlyphView.Glyph.HOME, !onFinance) { closeFinance() }, lp())
+        addView(tab("Finance", GlyphView.Glyph.MONEY, onFinance) { openFinance() }, lp())
     }
+
+    /** Pasang ulang blok tab di beranda (warna mengikuti tab yang aktif). */
+    private fun refreshTabs() {
+        val old = homeTabs ?: return
+        val i = home.indexOfChild(old)
+        if (i < 0) return
+        val colored = financeOpen && prefs.financeColor
+        val pal = if (colored) FinPalette.COLOR else FinPalette.mono(dark)
+        val v = tabRow(financeOpen, pal.ink, pal.soft, pal.bg)
+        v.layoutParams = old.layoutParams
+        home.removeViewAt(i)
+        home.addView(v, i)
+        homeTabs = v
+    }
+
+    private fun dockFg() = if (financeOpen && prefs.financeColor) FinPalette.COLOR.ink else Look.fg(dark)
+    private fun dockDim() = if (financeOpen && prefs.financeColor) FinPalette.COLOR.soft else Look.dim(dark)
 
     private fun openFinance() {
         if (prefs.financeUrl == null) return
@@ -339,11 +369,14 @@ class MainActivity : Activity() {
             else -> ""
         }
         val pal = if (prefs.financeColor) FinPalette.COLOR else FinPalette.mono(dark)
-        val v = pg.build(data, status, tabRow(true, pal.ink, pal.soft))
+        val v = pg.build(data, status)
         financeView?.let { root.removeView(it) }
         financeView = v
+        // halaman Finance menutup bagian atas beranda; blok tab dan bar bawah tetap di tempatnya
         root.addView(v, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-        home.visibility = View.GONE
+        fitFinance()
+        refreshTabs()
+        renderDock()
         stage?.visibility = View.GONE
         birds?.visibility = View.GONE
         window.decorView.setBackgroundColor(pal.bg)
@@ -374,10 +407,21 @@ class MainActivity : Activity() {
         financeOpen = false
         financeView?.let { root.removeView(it) }
         financeView = null
-        home.visibility = View.VISIBLE
         stage?.visibility = View.VISIBLE
         birds?.visibility = View.VISIBLE
         Look.applyBars(this, prefs)
+        refreshTabs()
+        renderDock()
+    }
+
+    /** Batas bawah halaman Finance = sedikit di atas blok tab. */
+    private fun fitFinance() {
+        val v = financeView ?: return
+        val tabs = homeTabs ?: return
+        if (home.height == 0 || tabs.top == 0) { home.post { fitFinance() }; return }
+        val lp = v.layoutParams as FrameLayout.LayoutParams
+        val want = home.height - tabs.top + Look.dp(this, 8)
+        if (lp.bottomMargin != want) { lp.bottomMargin = want; v.layoutParams = lp }
     }
 
     /** Teks dengan huruf pilihan. [fixed] = ukuran tidak ikut pengaturan "Ukuran teks". */
@@ -503,9 +547,29 @@ class MainActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
+        homeTabs = null
+        if (prefs.financeUrl != null) {
+            val tabs = tabRow(false, Look.fg(dark), Look.dim(dark), Look.bg(dark))
+            homeTabs = tabs
+            home.addView(tabs, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                topMargin = Look.dp(this@MainActivity, 8)
+            })
+            // tepi kiri/kanan blok = tepi ikon pertama dan terakhir di bar bawah
+            dock.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
+                val t = homeTabs ?: return@addOnLayoutChangeListener
+                val n = dock.childCount
+                val inset = if (n > 0 && v.width > 0) {
+                    val icon = (dockViews.firstOrNull() as? GlyphView)?.iconSizePx ?: Look.dp(this, 24)
+                    ((v.width / n - icon) / 2).coerceAtLeast(0)
+                } else 0
+                val lp = t.layoutParams as LinearLayout.LayoutParams
+                if (lp.leftMargin != inset) {
+                    lp.leftMargin = inset; lp.rightMargin = inset
+                    v.post { t.layoutParams = lp }
+                }
+            }
+        }
         home.addView(dock, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        if (prefs.financeUrl != null) home.addView(tabRow(false, Look.fg(dark), Look.dim(dark)),
-            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         root.addView(home, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         updateInfo()
     }
@@ -721,8 +785,8 @@ class MainActivity : Activity() {
             val app = Apps.dockApp(prefs, i, allApps)
             val label = app?.let { Apps.dockLabel(prefs, i, it) }
             val v: View = if (prefs.dockText) {
-                text(13f, if (app == null) Look.dim(dark) else Look.fg(dark)).apply {
-                    text = if (app == null) "+" else Apps.labelWithCount(prefs, app, Look.dim(dark), label)
+                text(13f, if (app == null) dockDim() else dockFg()).apply {
+                    text = if (app == null) "+" else Apps.labelWithCount(prefs, app, dockDim(), label)
                     gravity = Gravity.CENTER
                     maxLines = 1
                     ellipsize = android.text.TextUtils.TruncateAt.END
@@ -731,7 +795,7 @@ class MainActivity : Activity() {
                 }
             } else {
                 GlyphView(this).apply {
-                    color = if (app == null) Look.dim(dark) else Look.fg(dark)
+                    color = if (app == null) dockDim() else dockFg()
                     iconSizePx = (Look.dp(this@MainActivity, 24) * Look.scale(prefs)).toInt()
                     if (app == null) { glyph = GlyphView.Glyph.LETTER; letter = "+" }
                     else {
@@ -871,6 +935,7 @@ class MainActivity : Activity() {
     // ---------- Laci aplikasi ----------
 
     private fun openDrawer(slot: String?) {
+        closeFinance()
         pickSlot = slot
         drawerTitle.text = when {
             slot == null -> ""
