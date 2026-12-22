@@ -23,6 +23,19 @@ class TodayDot(color: Int) : Drawable() {
     override fun getOpacity() = PixelFormat.TRANSLUCENT
 }
 
+/** Titik kecil di bawah angka tanggal: ada jadwal motret di hari itu. */
+class JobMark(color: Int, private val dotPx: Float) : Drawable() {
+    private val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = color }
+    override fun draw(c: Canvas) {
+        val b = bounds
+        c.drawCircle(b.exactCenterX(), b.bottom - dotPx * 1.6f, dotPx, p)
+    }
+    override fun setAlpha(alpha: Int) { p.alpha = alpha }
+    override fun setColorFilter(cf: ColorFilter?) { p.colorFilter = cf }
+    @Deprecated("Deprecated in Java")
+    override fun getOpacity() = PixelFormat.TRANSLUCENT
+}
+
 /** Bulatan kosong (garis saja): tanda aplikasi tanpa notifikasi. */
 class RingDot(color: Int, private val strokePx: Float) : Drawable() {
     private val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {

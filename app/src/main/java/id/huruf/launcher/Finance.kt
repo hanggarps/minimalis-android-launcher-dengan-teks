@@ -56,19 +56,23 @@ object Finance {
             o.optJSONObject(name)?.let { m -> m.keys().forEach { k -> r[k] = pairs(m.getJSONArray(k)) } }
             return r
         }
-        val up = o.optJSONArray("upcoming") ?: JSONArray()
-        val jobs = (0 until up.length()).map { i ->
-            val j = up.getJSONObject(i)
-            FinanceData.Job(
-                j.optString("date"), j.optString("t1"), j.optString("t2"), j.optString("jenis"), j.optString("cust"),
-                j.optString("lok"), j.optLong("total"), j.optLong("paid"), j.optLong("sisa"),
-            )
+        fun jobList(name: String): List<FinanceData.Job> {
+            val a = o.optJSONArray(name) ?: return emptyList()
+            return (0 until a.length()).map { i ->
+                val j = a.getJSONObject(i)
+                FinanceData.Job(
+                    j.optString("date"), j.optString("t1"), j.optString("t2"), j.optString("jenis"), j.optString("cust"),
+                    j.optString("lok"), j.optLong("total"), j.optLong("paid"), j.optLong("sisa"),
+                )
+            }
         }
+        val jobs = jobList("upcoming")
         return FinanceData(
             stamp = o.optString("stamp"), today = o.optString("today"),
             months = months, jobMonths = jm, catOut = cats("catOut"), catIn = cats("catIn"),
             bank = pairs(o.optJSONArray("bank")), dana = pairs(o.optJSONArray("dana")), tabungan = pairs(o.optJSONArray("tabungan")),
             upcoming = jobs, upcomingCount = o.optInt("upcomingCount", jobs.size), unpaid = o.optLong("unpaid"),
+            jobs = jobList("jobs"),
         )
     }
 }

@@ -207,7 +207,7 @@ function hitung(t, today, stamp) {
   tx.forEach(function (x) { if (x.k === 'tab' && x.date.slice(0, 4) === year) tabYear[x.cat] = (tabYear[x.cat] || 0) + x.amt; });
 
   return {
-    v: 1,
+    v: 2,
     stamp: stamp,
     today: today,
     months: months,
@@ -222,6 +222,12 @@ function hitung(t, today, stamp) {
         hp: (cust[j.custId] || {}).hp || '' };
     }),
     upcomingCount: up.length,
+    // semua job dari awal bulan lalu sampai ke depan (untuk tanda di kalender beranda)
+    jobs: jobs.filter(function (j) { return !j.cancel && j.date >= shiftMonth(today.slice(0, 7), -1) + '-01'; })
+      .sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : a.t1 < b.t1 ? -1 : 1; })
+      .slice(0, 120).map(function (j) {
+        return { date: j.date, t1: j.t1, t2: j.t2, jenis: j.jenis, cust: j.cust, lok: j.lok, total: j.total, paid: j.paid, sisa: j.sisa };
+      }),
     unpaid: up.reduce(function (a, j) { return a + Math.max(0, j.sisa); }, 0),
     mutasi: tx.filter(function (x) { return x.k === 'mut'; }).slice(0, 5).map(function (x) {
       return { date: x.date, from: x.d1, to: x.d2, a1: x.a1, a2: x.a2, amt: x.amt };

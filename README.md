@@ -54,6 +54,8 @@ Ringkasan keuangan untuk dibaca cepat, di tab kedua beranda (ketuk blok **Home |
 
 ![Tab Finance](docs/finance-1.17-preview.png)
 
+Jadwal motret juga muncul di kalender beranda: tanggal yang ada job diberi titik kecil di bawahnya, dan bila diketuk tampil daftar job hari itu (jam, jenis, nama, lokasi, status bayar). Tab Finance punya deretan ikon bar bawahnya sendiri, misalnya untuk aplikasi bank atau dompet digital. Ketuk **+** untuk mengisi, tahan untuk mengganti aplikasi, ikon, atau nama.
+
 Datanya diambil dari Google Sheets lewat skrip Apps Script milikmu sendiri ([`apps-script/Code.gs`](apps-script/Code.gs)). Skrip itu hanya membaca sheet, dan ringkasan hanya dikirim ke tautan yang membawa kunci rahasia. Langkah pemasangannya ada di bagian atas file itu. Isi ID sheet-mu di `FILES`, lalu tempel URL aplikasi web beserta `?k=kunci` di Pengaturan, bagian finance, Tautan Apps Script. Data terakhir disimpan di HP, jadi tab ini tetap terbaca tanpa sinyal, dan diperbarui otomatis bila sudah lebih dari 10 menit.
 
 ## Kunci layar dengan ketuk dua kali

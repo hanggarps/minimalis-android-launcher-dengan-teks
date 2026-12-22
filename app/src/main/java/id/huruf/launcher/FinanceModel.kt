@@ -22,11 +22,16 @@ data class FinanceData(
     val upcoming: List<Job>,
     val upcomingCount: Int,
     val unpaid: Long,
+    /** Job dari awal bulan lalu ke depan (skrip versi 2); kosong pada skrip lama. */
+    val jobs: List<Job> = emptyList(),
 ) {
     data class Job(
         val date: String, val t1: String, val t2: String, val jenis: String, val cust: String,
         val lok: String, val total: Long, val paid: Long, val sisa: Long,
     )
+
+    /** Job per tanggal "yyyy-MM-dd" untuk kalender beranda; memakai jadwal ke depan bila skrip lama. */
+    fun jobsByDate(): Map<String, List<Job>> = (jobs.ifEmpty { upcoming }).groupBy { it.date }
 
     fun inOut(ym: String) = months[ym] ?: (0L to 0L)
     val totalSaldo: Long get() = bank.sumOf { it.second }

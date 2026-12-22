@@ -80,6 +80,7 @@ class MainActivity : Activity() {
     private var finStatus = ""
     private var finLoading = false
     private var homeTabs: View? = null
+    private var lastFinTry = 0L
     private var pickSlot: String? = null
     private var flung = false
     private var dark = true
@@ -345,17 +346,33 @@ class MainActivity : Activity() {
     private fun dockFg() = if (financeOpen && prefs.financeColor) FinPalette.COLOR.ink else Look.fg(dark)
     private fun dockDim() = if (financeOpen && prefs.financeColor) FinPalette.COLOR.soft else Look.dim(dark)
 
+    /** Daftar job di satu tanggal (dari kalender beranda). */
+    private fun showDayJobs(date: String, list: List<FinanceData.Job>) {
+        val msg = list.joinToString("\n\n") { j ->
+            val time = j.t1 + if (j.t2.isNotEmpty() && j.t2 != j.t1) "–" + j.t2 else ""
+            val pay = when {
+                j.sisa <= 0 -> "lunas"
+                j.paid > 0 -> "sisa " + Money.rp(j.sisa)
+                else -> "belum bayar " + Money.rp(j.total)
+            }
+            listOf(listOf(time, j.jenis).filter { it.isNotBlank() }.joinToString("  "), j.cust, j.lok, pay)
+                .filter { it.isNotBlank() }.joinToString("\n")
+        }
+        Look.dialog(this, prefs).setTitle(Money.dayLabel(date)).setMessage(msg)
+            .setPositiveButton("Buka Finance") { _, _ -> openFinance() }
+            .setNegativeButton("Tutup", null).show()
+    }
+
     private fun openFinance() {
         if (prefs.financeUrl == null) return
         closeDrawer()
         financeOpen = true
         renderFinance()
-        val age = Finance.cacheAgeMs(this)
-        if (age > 10 * 60_000L) loadFinance()
+        if (Finance.cacheAgeMs(this) > 10 * 60_000L) loadFinance()
     }
 
     private fun renderFinance() {
-        val pg = FinancePage(this, prefs, dark, onRefresh = { loadFinance() }, onToggleColor = {
+        val pg = FinancePage(this, prefs, dark, onRefresh = { finStatus = ""; loadFinance() }, onToggleColor = {
             prefs.financeColor = !prefs.financeColor; renderFinance()
         })
         pg.month = finPage?.month
@@ -390,6 +407,9 @@ class MainActivity : Activity() {
     private fun loadFinance() {
         val url = prefs.financeUrl ?: return
         if (finLoading) return
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (now - lastFinTry < 30_000L && finStatus.isNotEmpty()) return  // baru saja gagal: tunggu ↻
+        lastFinTry = now
         finLoading = true; finStatus = ""
         if (financeOpen) renderFinance()
         io.execute {
@@ -397,7 +417,9 @@ class MainActivity : Activity() {
             ui.post {
                 finLoading = false
                 finStatus = err ?: ""
-                if (financeOpen) renderFinance()
+                // data baru: bangun ulang beranda supaya tanda jadwal di kalender ikut diperbarui
+                if (err == null && !drawerOpen && !isFinishing) build()
+                else if (financeOpen) renderFinance()
             }
         }
     }
@@ -647,10 +669,20 @@ class MainActivity : Activity() {
         topViews.add(head)
         var row = newRow()
         repeat(lead) { row.addView(View(this), LinearLayout.LayoutParams(cellW, rowH)) }
+        // jadwal motret dari tab Finance: titik kecil di bawah tanggal, ketuk untuk melihat
+        val jobDays = if (prefs.financeUrl != null) Finance.cached(this)?.jobsByDate().orEmpty() else emptyMap()
+        val ym = "%04d-%02d".format(cal.get(java.util.Calendar.YEAR), cal.get(java.util.Calendar.MONTH) + 1)
+        val markPx = 1.6f * resources.displayMetrics.density
         for (d in 1..days) {
             if ((lead + d - 1) % 7 == 0 && d != 1) row = newRow()
             val v = if (d == today) cell(d.toString(), Look.bg(dark)).apply { background = TodayDot(Look.fg(dark)) }
                 else cell(d.toString(), if (d < today) Look.dim(dark) else Look.fg(dark))
+            val key = "$ym-%02d".format(d)
+            jobDays[key]?.let { list ->
+                val mark = JobMark(if (d == today) Look.bg(dark) else if (d < today) Look.dim(dark) else Look.fg(dark), markPx)
+                v.background = v.background?.let { android.graphics.drawable.LayerDrawable(arrayOf(it, mark)) } ?: mark
+                v.setOnClickListener { showDayJobs(key, list) }
+            }
             row.addView(v, LinearLayout.LayoutParams(cellW, rowH))
         }
         block.setOnClickListener(openCal)
@@ -780,7 +812,10 @@ class MainActivity : Activity() {
         dockViews.clear()
         val n = prefs.dockCount
         dock.visibility = if (n > 0) View.VISIBLE else View.GONE
-        for (i in 0 until n) {
+        // tab Finance punya deretan ikon sendiri (slot 10, 11, …), diatur seperti bar bawah biasa
+        val base = if (financeOpen) FIN_DOCK else 0
+        for (k in 0 until n) {
+            val i = base + k
             val slot = "dock_$i"
             val app = Apps.dockApp(prefs, i, allApps)
             val label = app?.let { Apps.dockLabel(prefs, i, it) }
@@ -935,7 +970,10 @@ class MainActivity : Activity() {
     // ---------- Laci aplikasi ----------
 
     private fun openDrawer(slot: String?) {
-        closeFinance()
+        if (financeOpen) {
+            financeView?.visibility = View.GONE
+            Look.applyBars(this, prefs)
+        }
         pickSlot = slot
         drawerTitle.text = when {
             slot == null -> ""
@@ -967,10 +1005,13 @@ class MainActivity : Activity() {
         search.clearFocus()
         drawer.visibility = View.GONE
         home.visibility = View.VISIBLE
-        stage?.visibility = View.VISIBLE
-        birds?.visibility = View.VISIBLE
         drawerOpen = false
         pickSlot = null
+        if (financeOpen) renderFinance()   // kembali ke tab Finance (warna & bar ikut lagi)
+        else {
+            stage?.visibility = View.VISIBLE
+            birds?.visibility = View.VISIBLE
+        }
     }
 
     private fun filter() {
@@ -1260,6 +1301,8 @@ class MainActivity : Activity() {
 
     companion object {
         const val MAX_HOME = 6
+        /** Slot bar bawah untuk tab Finance mulai dari nomor ini. */
+        const val FIN_DOCK = 10
         val SORT_NAMES = listOf("A–Z", "Z–A", "Sering", "Baru")
     }
 }
