@@ -57,6 +57,7 @@ class MainActivity : Activity() {
     private var allApps: List<AppItem> = emptyList()
     private var shown: List<AppItem> = emptyList()
     private val homeAppViews = ArrayList<View>()
+    private val homeRows = ArrayList<View>()
     private var drawerOpen = false
     private var pickSlot: String? = null
     private var flung = false
@@ -179,6 +180,7 @@ class MainActivity : Activity() {
         stage = if (prefs.catMode == 2) CatStage(this).apply {
             dotColor = Look.fg(dark)
             ledgeViews = { homeAppViews + topViews }
+            passThrough = { x, y -> onHomeRow(x, y) }
         } else null
         stage?.let { st ->
             root.addView(st, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
@@ -380,6 +382,7 @@ class MainActivity : Activity() {
         if (!::appsBox.isInitialized) return
         appsBox.removeAllViews()
         homeAppViews.clear()
+        homeRows.clear()
         val byKey = allApps.associateBy { it.key }
         val withPreview = prefs.notifPreview
         val withCount = prefs.notifCount
@@ -396,13 +399,21 @@ class MainActivity : Activity() {
                 isBaselineAligned = true
             }
             if (withCount) {
+                // jumlah notifikasi dalam bulatan, seperti tanggal hari ini di kalender
                 val n = app?.let { NotifService.count(it) } ?: 0
-                row.addView(text(13f, Look.dim(dark)).apply {
-                    text = when { n <= 0 -> ""; n > 99 -> "99+"; else -> n.toString() }
-                    gravity = Gravity.END
-                    setPadding(0, v, Look.dp(this@MainActivity, 10), v)
+                val d = Look.dp(this, 24)
+                val badge = text(if (n > 99) 8f else if (n > 9) 10f else 12f, Look.bg(dark), fixed = true).apply {
+                    text = if (n > 99) "99+" else n.toString()
+                    gravity = Gravity.CENTER
+                    background = TodayDot(Look.fg(dark))
+                    typeface = android.graphics.Typeface.create(typeface, android.graphics.Typeface.BOLD)
+                    visibility = if (n > 0) View.VISIBLE else View.INVISIBLE
                     setOnClickListener(open); setOnLongClickListener(menu)
-                }, LinearLayout.LayoutParams((Look.dp(this, 22) * Look.scale(prefs)).toInt() + Look.dp(this, 10), ViewGroup.LayoutParams.WRAP_CONTENT))
+                }
+                row.addView(badge, LinearLayout.LayoutParams(d, d).apply {
+                    gravity = Gravity.CENTER_VERTICAL
+                    marginEnd = Look.dp(this@MainActivity, 12)
+                })
             }
             val t = text(26f, if (app == null) Look.dim(dark) else Look.fg(dark)).apply {
                 text = if (app == null) "pilih aplikasi" else Apps.label(prefs, app)
@@ -428,6 +439,7 @@ class MainActivity : Activity() {
             }
             appsBox.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
             homeAppViews.add(t)
+            homeRows.add(row)
         }
         renderDock()
     }
@@ -680,13 +692,28 @@ class MainActivity : Activity() {
         override fun getItem(p: Int) = shown[p]
         override fun getItemId(p: Int) = p.toLong()
         override fun getView(p: Int, convert: View?, parent: ViewGroup?): View {
-            val t = (convert as? TextView) ?: text(22f).apply {
+            // gaya daftar isi buku: Nama · · · · · · 3
+            val row = (convert as? LinearLayout) ?: LinearLayout(this@MainActivity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Look.gravity(prefs)
                 val v = Look.dp(this@MainActivity, 12)
                 setPadding(0, v, 0, v)
-                gravity = Look.gravity(prefs)
+                addView(text(22f).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }, wrap())
+                addView(LeaderView(this@MainActivity).apply { color = Look.dim(dark) },
+                    LinearLayout.LayoutParams(0, Look.dp(this@MainActivity, 4), 1f).apply {
+                        marginStart = Look.dp(this@MainActivity, 10); marginEnd = Look.dp(this@MainActivity, 10)
+                    })
+                addView(text(16f, Look.dim(dark)), wrap())
             }
-            t.text = Apps.labelWithCount(prefs, shown[p], Look.dim(dark))
-            return t
+            val app = shown[p]
+            val n = if (prefs.notifCount) NotifService.count(app) else 0
+            (row.getChildAt(0) as TextView).text = Apps.label(prefs, app)
+            row.getChildAt(1).visibility = if (n > 0) View.VISIBLE else View.GONE
+            (row.getChildAt(2) as TextView).apply {
+                text = if (n > 99) "99+" else n.toString()
+                visibility = if (n > 0) View.VISIBLE else View.GONE
+            }
+            return row
         }
     }
 
@@ -751,10 +778,16 @@ class MainActivity : Activity() {
         return super.dispatchTouchEvent(ev)
     }
 
+    /** Apakah titik layar ini ada di salah satu baris aplikasi beranda (jumlah, nama, atau pesan)? */
+    private fun onHomeRow(rawX: Float, rawY: Float): Boolean {
+        val r = Rect()
+        return homeRows.any { it.getGlobalVisibleRect(r) && r.contains(rawX.toInt(), rawY.toInt()) }
+    }
+
     private fun onAppText(e: MotionEvent): Boolean {
         val r = Rect()
         if (stage?.hitCat(e.rawX, e.rawY) == true) return true
-        return (homeAppViews + dockViews + listOfNotNull(cat)).any { it.getGlobalVisibleRect(r) && r.contains(e.rawX.toInt(), e.rawY.toInt()) }
+        return (homeAppViews + homeRows + dockViews + listOfNotNull(cat)).any { it.getGlobalVisibleRect(r) && r.contains(e.rawX.toInt(), e.rawY.toInt()) }
     }
 
     private inner class HomeGestures : GestureDetector.SimpleOnGestureListener() {

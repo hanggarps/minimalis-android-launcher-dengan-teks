@@ -84,14 +84,18 @@ class CatStage(ctx: Context) : View(ctx) {
     /** Untuk MainActivity: apakah titik layar ini mengenai kucing? */
     fun hitCat(rawX: Float, rawY: Float): Boolean {
         if (!isShown) return false
+        if (passThrough?.invoke(rawX, rawY) == true) return false
         val loc = IntArray(2)
         getLocationOnScreen(loc)
         return hitLocal(rawX - loc[0], rawY - loc[1])
     }
 
+    /** Titik layar yang harus diteruskan ke bawah (mis. baris aplikasi), walau kucing ada di situ. */
+    var passThrough: ((Float, Float) -> Boolean)? = null
+
     override fun onTouchEvent(e: MotionEvent): Boolean {
         when (e.actionMasked) {
-            MotionEvent.ACTION_DOWN -> return hitLocal(e.x, e.y)
+            MotionEvent.ACTION_DOWN -> return hitLocal(e.x, e.y) && passThrough?.invoke(e.rawX, e.rawY) != true
             MotionEvent.ACTION_UP -> { world.poke(); performClick() }
         }
         return true
