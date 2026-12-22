@@ -8,6 +8,7 @@ import android.content.pm.LauncherApps
 import android.graphics.Rect
 import android.net.Uri
 import android.os.BatteryManager
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -23,6 +24,7 @@ import android.media.session.MediaController
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
+import android.view.WindowInsetsController
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
@@ -71,6 +73,11 @@ class MainActivity : Activity() {
     private var nowMedia: NowPlaying.Media? = null
     private var nowPoll = 0
     private var drawerOpen = false
+    private var financeOpen = false
+    private var financeView: View? = null
+    private var finPage: FinancePage? = null
+    private var finStatus = ""
+    private var finLoading = false
     private var pickSlot: String? = null
     private var flung = false
     private var dark = true
@@ -231,12 +238,14 @@ class MainActivity : Activity() {
         super.onNewIntent(intent)
         // Tombol beranda ditekan saat sudah di beranda.
         closeDrawer()
+        closeFinance()
     }
 
     @Deprecated("Deprecated in Java")
     @Suppress("DEPRECATION")
     override fun onBackPressed() {
         if (drawerOpen) closeDrawer()
+        else if (financeOpen) closeFinance()
         // Di beranda, tombol kembali tidak melakukan apa-apa.
     }
 
@@ -279,6 +288,96 @@ class MainActivity : Activity() {
         }
         buildDrawer()
         renderHome()
+        financeView = null
+        if (financeOpen && prefs.financeUrl != null) openFinance() else financeOpen = false
+    }
+
+    // ---------- Tab Beranda / Finance ----------
+
+    /** Baris tab di bawah: ● beranda   ○ finance */
+    private fun tabRow(onFinance: Boolean, fg: Int, dim: Int): View = LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER
+        setPadding(0, Look.dp(this@MainActivity, 6), 0, 0)
+        fun tab(label: String, active: Boolean, go: () -> Unit) = LinearLayout(this@MainActivity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            val p = Look.dp(this@MainActivity, 14)
+            setPadding(p, Look.dp(this@MainActivity, 6), p, Look.dp(this@MainActivity, 6))
+            addView(View(this@MainActivity).apply {
+                background = if (active) TodayDot(fg) else RingDot(dim, 1.2f * resources.displayMetrics.density)
+            },
+                LinearLayout.LayoutParams(Look.dp(this@MainActivity, 7), Look.dp(this@MainActivity, 7)).apply { marginEnd = Look.dp(this@MainActivity, 7) })
+            addView(text(13f, if (active) fg else dim, fixed = true).apply { text = label }, wrap())
+            setOnClickListener { go() }
+        }
+        addView(tab("beranda", !onFinance) { closeFinance() }, wrap())
+        addView(tab("finance", onFinance) { openFinance() }, wrap())
+    }
+
+    private fun openFinance() {
+        if (prefs.financeUrl == null) return
+        closeDrawer()
+        financeOpen = true
+        renderFinance()
+        val age = Finance.cacheAgeMs(this)
+        if (age > 10 * 60_000L) loadFinance()
+    }
+
+    private fun renderFinance() {
+        val pg = FinancePage(this, prefs, dark, onRefresh = { loadFinance() }, onToggleColor = {
+            prefs.financeColor = !prefs.financeColor; renderFinance()
+        })
+        pg.month = finPage?.month
+        finPage = pg
+        pg.rebuild = { renderFinance() }
+        val data = Finance.cached(this)
+        val status = when {
+            finLoading -> "mengambil data…"
+            finStatus.isNotEmpty() -> finStatus
+            data != null -> "data per " + data.stamp.replace('T', ' ')
+            else -> ""
+        }
+        val pal = if (prefs.financeColor) FinPalette.COLOR else FinPalette.mono(dark)
+        val v = pg.build(data, status, tabRow(true, pal.ink, pal.soft))
+        financeView?.let { root.removeView(it) }
+        financeView = v
+        root.addView(v, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        home.visibility = View.GONE
+        stage?.visibility = View.GONE
+        birds?.visibility = View.GONE
+        window.decorView.setBackgroundColor(pal.bg)
+        if (Build.VERSION.SDK_INT >= 30) {
+            val light = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
+            val lightBg = pal.colored || !dark
+            window.insetsController?.setSystemBarsAppearance(if (lightBg) light else 0, light)
+        }
+    }
+
+    private fun loadFinance() {
+        val url = prefs.financeUrl ?: return
+        if (finLoading) return
+        finLoading = true; finStatus = ""
+        if (financeOpen) renderFinance()
+        io.execute {
+            val err = Finance.fetch(applicationContext, url)
+            ui.post {
+                finLoading = false
+                finStatus = err ?: ""
+                if (financeOpen) renderFinance()
+            }
+        }
+    }
+
+    private fun closeFinance() {
+        if (!financeOpen) return
+        financeOpen = false
+        financeView?.let { root.removeView(it) }
+        financeView = null
+        home.visibility = View.VISIBLE
+        stage?.visibility = View.VISIBLE
+        birds?.visibility = View.VISIBLE
+        Look.applyBars(this, prefs)
     }
 
     /** Teks dengan huruf pilihan. [fixed] = ukuran tidak ikut pengaturan "Ukuran teks". */
@@ -405,6 +504,8 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER_VERTICAL
         }
         home.addView(dock, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        if (prefs.financeUrl != null) home.addView(tabRow(false, Look.fg(dark), Look.dim(dark)),
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         root.addView(home, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         updateInfo()
     }
@@ -985,22 +1086,30 @@ class MainActivity : Activity() {
             val dx = e2.x - e1.x
             val dy = e2.y - e1.y
             val min = Look.dp(this@MainActivity, 70)
+            if (financeOpen) {
+                // di tab Finance hanya geser kanan (kembali ke beranda); geser atas-bawah untuk menggulir
+                if (abs(dx) > abs(dy) && dx > min) { flung = true; closeFinance() }
+                return flung
+            }
             if (abs(dy) > abs(dx)) {
                 if (dy < -min) { flung = true; openDrawer(null) }
                 else if (dy > min) { flung = true; if (prefs.swipeDownSearch) openDrawer(null) else expandNotifications() }
             } else {
-                if (dx < -min) { flung = true; swipeApp("swipeLeft") }
+                if (dx < -min && prefs.financeUrl != null && prefs.slot("swipeLeft") == null) { flung = true; openFinance() }
+                else if (dx < -min) { flung = true; swipeApp("swipeLeft") }
                 else if (dx > min) { flung = true; swipeApp("swipeRight") }
             }
             return flung
         }
 
         override fun onDoubleTap(e: MotionEvent): Boolean {
+            if (financeOpen) return false
             if (prefs.doubleTapLock && !onAppText(e)) lockScreen()
             return true
         }
 
         override fun onLongPress(e: MotionEvent) {
+            if (financeOpen) return
             if (!onAppText(e)) startActivity(Intent(this@MainActivity, SettingsActivity::class.java))
         }
     }

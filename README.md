@@ -48,6 +48,14 @@ Ketuk **⇅** di samping kotak pencarian untuk mengganti urutan.
 - Laci aplikasi: nomor urut di kiri, tombol pengaturan di kanan atas, strip huruf A–Z di kanan untuk melompat, dan urutan A–Z, Z–A, paling sering dibuka, atau baru dipasang
 - Mendukung profil kerja (aplikasi kerja ditandai "·kerja")
 
+## Tab Finance
+
+Ringkasan keuangan untuk dibaca cepat, di tab kedua beranda (ketuk **finance** di bawah, atau geser kiri kalau geser kiri belum dipakai untuk aplikasi). Isinya surplus/defisit bulan ini, masuk, keluar dan jumlah job, grafik 12 bulan, jadwal job ke depan dengan sisa tagihan, saldo per akun dan per sumber dana, kategori, serta setoran tabungan. Ketuk **◐** untuk berganti antara mono dot matrix dan berwarna seperti dashboard aslinya.
+
+![Tab Finance](docs/finance-1.17-preview.png)
+
+Datanya diambil dari Google Sheets lewat skrip Apps Script milikmu sendiri ([`apps-script/Code.gs`](apps-script/Code.gs)). Skrip itu hanya membaca sheet, dan ringkasan hanya dikirim ke tautan yang membawa kunci rahasia. Langkah pemasangannya ada di bagian atas file itu. Isi ID sheet-mu di `FILES`, lalu tempel URL aplikasi web beserta `?k=kunci` di Pengaturan, bagian finance, Tautan Apps Script. Data terakhir disimpan di HP, jadi tab ini tetap terbaca tanpa sinyal, dan diperbarui otomatis bila sudah lebih dari 10 menit.
+
 ## Kunci layar dengan ketuk dua kali
 Fitur ini memakai layanan Aksesibilitas yang hanya mengunci layar. Aktifkan di
 Pengaturan HP → Aksesibilitas → "Huruf: kunci layar".

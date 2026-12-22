@@ -102,6 +102,10 @@ class Prefs(ctx: Context) {
     var nowPlaying get() = bool("nowPlaying", true); set(v) = put("nowPlaying", v)
     /** Dua burung pipit dot matrix yang terbang dan hinggap. */
     var birds get() = bool("birds", false); set(v) = put("birds", v)
+    /** Tautan Apps Script untuk tab Finance (null = tab Finance mati). */
+    var financeUrl get() = str("financeUrl"); set(v) = put("financeUrl", v)
+    /** Tab Finance berwarna seperti dashboard asli (false = mono dot matrix). */
+    var financeColor get() = bool("financeColor", false); set(v) = put("financeColor", v)
     /** Nomor urut di laci aplikasi. */
     var drawerNumbers get() = bool("drawerNumbers", true); set(v) = put("drawerNumbers", v)
 

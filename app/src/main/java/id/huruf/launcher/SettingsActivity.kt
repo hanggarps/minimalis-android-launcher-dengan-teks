@@ -130,6 +130,14 @@ class SettingsActivity : Activity() {
             render()
         }
 
+        section("finance")
+        row("Tautan Apps Script", if (prefs.financeUrl != null) "terpasang (ketuk untuk ganti)" else "mati (ketuk untuk mengisi)") { financeUrl() }
+        if (prefs.financeUrl != null) {
+            row("Warna tab Finance", if (prefs.financeColor) "berwarna" else "mono dot matrix") {
+                prefs.financeColor = !prefs.financeColor; render()
+            }
+        }
+
         section("cuaca")
         row("Kota", prefs.weatherCity ?: "mati (ketuk untuk mengisi)") { weatherCity() }
         if (prefs.weatherCity != null) {
@@ -184,7 +192,7 @@ class SettingsActivity : Activity() {
         row("Tekan lama di beranda", "pengaturan ini") {}
 
         section("tentang")
-        row("Huruf 1.16", "launcher minimalis, hanya teks") {}
+        row("Huruf 1.17", "launcher minimalis, hanya teks") {}
     }
 
     // ---------- Komponen ----------
@@ -384,6 +392,40 @@ class SettingsActivity : Activity() {
                         else { prefs.hidden = prefs.hidden - app.key; render() }
                     }.show()
             }.show()
+    }
+
+    private fun financeUrl() {
+        val input = EditText(this).apply {
+            hint = "https://script.google.com/macros/s/…/exec?k=…"
+            setText(prefs.financeUrl ?: "")
+            setSingleLine()
+        }
+        val frame = FrameLayout(this).apply {
+            val p = Look.dp(this@SettingsActivity, 20)
+            setPadding(p, p / 2, p, 0)
+            addView(input)
+        }
+        Look.dialog(this, prefs).setTitle("Tautan Apps Script Finance").setView(frame)
+            .setMessage("Tempel URL aplikasi web dari Apps Script beserta ?k=kunci. Kosongkan untuk mematikan tab Finance.")
+            .setPositiveButton("Simpan") { _, _ ->
+                val u = input.text.toString().trim()
+                when {
+                    u.isEmpty() -> { prefs.financeUrl = null; Finance.clear(this); toast("Tab Finance dimatikan") }
+                    !u.startsWith("https://script.google.com/") -> toast("Tautan harus diawali https://script.google.com/")
+                    !u.contains("k=") -> toast("Tautan belum memuat ?k=kunci")
+                    else -> {
+                        prefs.financeUrl = u; Finance.clear(this)
+                        toast("Mencoba tautan…")
+                        io.execute {
+                            val err = Finance.fetch(applicationContext, u)
+                            ui.post { toast(err ?: "Tersambung. Geser kiri atau ketuk \"finance\" di beranda."); render() }
+                        }
+                    }
+                }
+                render()
+            }
+            .setNegativeButton("Batal", null)
+            .show()
     }
 
     private fun weatherCity() {
