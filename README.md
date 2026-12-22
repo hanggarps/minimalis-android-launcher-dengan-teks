@@ -25,7 +25,7 @@ Butuh Android 8.0 atau lebih baru. Kunci layar dengan ketuk dua kali butuh Andro
 Di laci aplikasi, tekan lama nama aplikasi untuk: ganti nama, sembunyikan, info aplikasi, copot.
 Ketuk **⇅** di samping kotak pencarian untuk mengganti urutan.
 
-![Pesan notifikasi dan strip huruf](docs/pesan-dan-laci-preview.png)
+![Beranda](docs/beranda-1.16-preview.png)
 
 ## Fitur
 - Bagian atas bergaya kalender: tanggal + jam kecil di pojok, kalender bulan (hari ini dilingkari), bar baterai (bulat, kotak, atau hati) berukuran tetap; atau gaya jam besar
@@ -39,12 +39,12 @@ Ketuk **⇅** di samping kotak pencarian untuk mengganti urutan.
 - Baterai dan cuaca (Open-Meteo, tanpa izin lokasi, kota diketik manual)
 - Status bar bisa disembunyikan
 - Kucing dot matrix: mode "Jalan-jalan" (berkeliaran, memanjat dinding, melompat ke atas tulisan, jatuh, tidur) atau "Diam di bawah"
-- Jumlah notifikasi dalam bulatan di kiri nama aplikasi (beranda), dan di kanan bergaya daftar isi buku (laci)
-- Pesan notifikasi terbaru versi singkat di sebelah kanan nama aplikasi di beranda; ketuk pesannya untuk langsung membuka percakapan itu
+- Beranda: bulatan kosong di kiri nama aplikasi, berisi angka kalau ada notifikasi; laci: angka di kanan bergaya daftar isi buku
+- Dua pesan notifikasi terakhir di bawah nama aplikasi di beranda; ketuk pesannya untuk langsung membuka percakapan itu
   (keduanya butuh izin Akses notifikasi; isinya hanya ditampilkan di layar, tidak disimpan atau dikirim)
-- Baris "sedang berlangsung" di bawah cuaca: gelombang dot matrix + judul lagu, atau nama dan durasi saat telepon.
-  Gelombang bisa mengikuti suara musik sungguhan (opsional, butuh izin mikrofon; tidak ada yang direkam).
-  Saat telepon gelombangnya animasi, karena Android tidak mengizinkan aplikasi lain membaca suara panggilan.
+- Baris "sedang berlangsung" di bawah cuaca: gelombang dot matrix acak, judul dan penyanyi, tombol ⏮ ⏯ ⏭.
+  Tetap tampil saat lagu dijeda selama aplikasi musiknya masih aktif. Saat telepon: nama dan durasi.
+- Dua burung pipit dot matrix (opsional) yang terbang, hinggap di atas nama aplikasi atau kalender, dan turun ke bawah.
 - Laci aplikasi: nomor urut di kiri, tombol pengaturan di kanan atas, strip huruf A–Z di kanan untuk melompat, dan urutan A–Z, Z–A, paling sering dibuka, atau baru dipasang
 - Mendukung profil kerja (aplikasi kerja ditandai "·kerja")
 

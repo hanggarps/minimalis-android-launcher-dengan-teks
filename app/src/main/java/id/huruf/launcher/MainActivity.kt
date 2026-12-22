@@ -19,6 +19,7 @@ import android.text.InputType
 import android.text.TextWatcher
 import android.util.TypedValue
 import android.view.GestureDetector
+import android.media.session.MediaController
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
@@ -62,6 +63,9 @@ class MainActivity : Activity() {
     private var nowRow: LinearLayout? = null
     private var wave: WaveView? = null
     private var nowText: TextView? = null
+    private var nowSub: TextView? = null
+    private var nowCtrls: View? = null
+    private var playBtn: GlyphView? = null
     private val now by lazy { NowPlaying(this) }
     private var nowMode: NowPlaying.Mode? = null
     private var nowMedia: NowPlaying.Media? = null
@@ -72,6 +76,7 @@ class MainActivity : Activity() {
     private var dark = true
     private var cat: CatView? = null
     private var stage: CatStage? = null
+    private var birds: BirdStage? = null
     private val topViews = ArrayList<View>()
     private lateinit var dock: LinearLayout
     private val dockViews = ArrayList<View>()
@@ -164,17 +169,17 @@ class MainActivity : Activity() {
 
     private val nowTick: Runnable = object : Runnable {
         override fun run() {
-            val row = nowRow
-            if (row == null) { now.stopVisualizer(); return }
-            // cek sesi setiap ~1 detik, animasi setiap 50 ms
-            if (nowPoll <= 0) { refreshNow(); nowPoll = 20 }
+            if (nowRow == null) return
+            // cek sesi setiap ~1 detik, animasi setiap 60 ms
+            if (nowPoll <= 0) { refreshNow(); nowPoll = 16 }
             nowPoll--
             val mode = nowMode
             if (mode != null && !drawerOpen) {
-                now.fill(wave!!, android.os.SystemClock.uptimeMillis(), mode)
+                val active = mode == NowPlaying.Mode.CALL || nowMedia?.playing == true
+                now.fill(wave!!, android.os.SystemClock.uptimeMillis(), mode, active)
                 wave!!.step()
             }
-            ui.postDelayed(this, if (mode != null) 50L else 1000L)
+            ui.postDelayed(this, if (mode != null) 60L else 1000L)
             if (mode == null) nowPoll = 0
         }
     }
@@ -185,19 +190,25 @@ class MainActivity : Activity() {
         nowMode = when { call != null -> NowPlaying.Mode.CALL; media != null -> NowPlaying.Mode.MUSIC; else -> null }
         nowMedia = media
         val t = nowText ?: return
+        val sub = nowSub!!
         when {
             call != null -> {
-                val dur = if (call.since > 0) {
+                t.text = "☎  " + call.name.ifEmpty { "Panggilan" }
+                sub.text = if (call.since > 0) {
                     val sec = ((System.currentTimeMillis() - call.since) / 1000).coerceAtLeast(0)
-                    "  ·  %d:%02d".format(sec / 60, sec % 60)
-                } else ""
-                t.text = "☎  " + call.name.ifEmpty { "Panggilan" } + dur
+                    "%d:%02d".format(sec / 60, sec % 60)
+                } else "sedang menelepon"
+                nowCtrls?.visibility = View.GONE
             }
-            media != null -> t.text = "♪  " + listOf(media.title, media.artist).filter { it.isNotBlank() }.joinToString("  ·  ")
-                .ifEmpty { "Sedang diputar" }
+            media != null -> {
+                t.text = media.title.ifBlank { "Sedang diputar" }
+                sub.text = media.artist.ifBlank { if (media.playing) "diputar" else "dijeda" }
+                t.alpha = if (media.playing) 1f else 0.6f
+                nowCtrls?.visibility = View.VISIBLE
+                playBtn?.glyph = if (media.playing) GlyphView.Glyph.PAUSE else GlyphView.Glyph.PLAY
+            }
         }
         nowRow?.visibility = if (nowMode != null) View.VISIBLE else View.GONE
-        if (nowMode == NowPlaying.Mode.MUSIC && prefs.waveFromAudio) now.startVisualizer() else now.stopVisualizer()
     }
 
     private fun openNow() {
@@ -212,7 +223,6 @@ class MainActivity : Activity() {
     override fun onPause() {
         NotifService.onChange = null
         ui.removeCallbacks(nowTick)
-        now.stopVisualizer()
         try { unregisterReceiver(tickReceiver) } catch (_: Exception) { }
         super.onPause()
     }
@@ -252,6 +262,19 @@ class MainActivity : Activity() {
                 val lp = st.layoutParams as FrameLayout.LayoutParams
                 val want = if (v.height > 0) v.height + Look.dp(this, 4) else 0
                 if (lp.bottomMargin != want) { lp.bottomMargin = want; st.layoutParams = lp }
+            }
+        }
+        // dua burung pipit: hinggap di atas tulisan atau turun ke lantai di atas bar bawah
+        birds = if (prefs.birds) BirdStage(this).apply {
+            dotColor = Look.fg(dark)
+            ledgeViews = { homeAppViews + topViews }
+        } else null
+        birds?.let { bs ->
+            root.addView(bs, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+            dock.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
+                val lp = bs.layoutParams as FrameLayout.LayoutParams
+                val want = if (v.height > 0) v.height + Look.dp(this, 2) else 0
+                if (lp.bottomMargin != want) { lp.bottomMargin = want; bs.layoutParams = lp }
             }
         }
         buildDrawer()
@@ -318,22 +341,54 @@ class MainActivity : Activity() {
         // musik atau panggilan yang sedang berlangsung: gelombang dot matrix + judul / nama
         if (prefs.nowPlaying) {
             val w = WaveView(this).apply { color = Look.fg(dark) }
+            // judul di atas, penyanyi / durasi di bawah
             val t = text(13f, Look.fg(dark), fixed = true).apply {
-                maxLines = 1
-                ellipsize = android.text.TextUtils.TruncateAt.END
-                setPadding(Look.dp(this@MainActivity, 12), 0, 0, 0)
+                maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END
+            }
+            val sub = text(11f, Look.dim(dark), fixed = true).apply {
+                maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END
+            }
+            val texts = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(Look.dp(this@MainActivity, 12), 0, Look.dp(this@MainActivity, 4), 0)
+                addView(t, wrap()); addView(sub, wrap())
+            }
+            fun ctl(gl: GlyphView.Glyph, desc: String, act: (MediaController) -> Unit) = GlyphView(this).apply {
+                glyph = gl
+                color = Look.fg(dark)
+                iconSizePx = Look.dp(this@MainActivity, 18)
+                val pd = Look.dp(this@MainActivity, 7)
+                setPadding(pd, pd, pd, pd)
+                contentDescription = desc
+                setOnClickListener {
+                    nowMedia?.controller?.let { c -> try { act(c) } catch (_: Exception) { } }
+                    nowPoll = 4 // perbarui status sebentar lagi
+                }
+            }
+            val ctrls = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                addView(ctl(GlyphView.Glyph.PREV, "lagu sebelumnya") { it.transportControls.skipToPrevious() }, wrap())
+                playBtn = ctl(GlyphView.Glyph.PAUSE, "putar atau jeda") { c ->
+                    if (c.playbackState?.state == android.media.session.PlaybackState.STATE_PLAYING) c.transportControls.pause()
+                    else c.transportControls.play()
+                }
+                addView(playBtn, wrap())
+                addView(ctl(GlyphView.Glyph.NEXT, "lagu berikutnya") { it.transportControls.skipToNext() }, wrap())
             }
             nowRow = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                setPadding(infoInset, Look.dp(this@MainActivity, 12), 0, 0)
+                setPadding(infoInset, Look.dp(this@MainActivity, 10), 0, 0)
                 visibility = View.GONE
-                addView(w, LinearLayout.LayoutParams(Look.dp(this@MainActivity, 126), Look.dp(this@MainActivity, 32)))
-                addView(t, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                addView(w, LinearLayout.LayoutParams(Look.dp(this@MainActivity, 90), Look.dp(this@MainActivity, 28)))
+                addView(texts, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                addView(ctrls, wrap())
                 setOnClickListener { openNow() }
             }
+            texts.setOnClickListener { openNow() }
             top.addView(nowRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-            wave = w; nowText = t
+            wave = w; nowText = t; nowSub = sub; nowCtrls = ctrls
             nowPoll = 0
         } else { nowRow = null; wave = null; nowText = null }
         home.addView(top, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
@@ -365,7 +420,7 @@ class MainActivity : Activity() {
         val dm = resources.displayMetrics
         val avail = minOf(dm.widthPixels, dm.heightPixels).let { if (resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE) dm.widthPixels / 2 else dm.widthPixels } - Look.dp(this, 28) * 2
         val cellW = (avail / 7).coerceIn(Look.dp(this, 36), Look.dp(this, 64))
-        val rowH = (cellW * 0.7f).toInt().coerceIn(Look.dp(this, 30), Look.dp(this, 38))
+        val rowH = (cellW * 0.56f).toInt().coerceIn(Look.dp(this, 24), Look.dp(this, 30))
         val inset = cellW / 4
         calInset = inset
         val openCal = View.OnClickListener {
@@ -473,60 +528,84 @@ class MainActivity : Activity() {
         val byKey = allApps.associateBy { it.key }
         val withPreview = prefs.notifPreview
         val withCount = prefs.notifCount
-        val v = Look.dp(this, 11)
+        val v = Look.dp(this, 10)
+        val dotSize = Look.dp(this, 24)
+        val dotGap = Look.dp(this, 12)
+        val firstMsgs = ArrayList<View>()
+        val secondMsgs = ArrayList<View>()
         for (i in 0 until prefs.homeCount.coerceAtMost(MAX_HOME)) {
             val slot = "home_$i"
             val app = prefs.slot(slot)?.let { byKey[it] }
             val open = View.OnClickListener { if (app != null) Apps.launch(this@MainActivity, app) else openDrawer(slot) }
             val menu = View.OnLongClickListener { slotMenu(slot, app); true }
-            // satu baris: [jumlah]  Nama  pesan singkat
-            val row = LinearLayout(this).apply {
+            val msgs = if (withPreview && app != null) NotifService.previews(app) else emptyList()
+            // baris nama: [bulatan]  Nama
+            val head = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
-                gravity = Look.gravity(prefs)
-                isBaselineAligned = true
+                gravity = Look.gravity(prefs) or Gravity.CENTER_VERTICAL
             }
             if (withCount) {
-                // jumlah notifikasi dalam bulatan, seperti tanggal hari ini di kalender
+                // bulatan penuh berisi jumlah (seperti tanggal hari ini), atau bulatan kosong kalau tidak ada
                 val n = app?.let { NotifService.count(it) } ?: 0
-                val d = Look.dp(this, 24)
                 val badge = text(if (n > 99) 8f else if (n > 9) 10f else 12f, Look.bg(dark), fixed = true).apply {
-                    text = if (n > 99) "99+" else n.toString()
                     gravity = Gravity.CENTER
-                    background = TodayDot(Look.fg(dark))
-                    typeface = android.graphics.Typeface.create(typeface, android.graphics.Typeface.BOLD)
-                    visibility = if (n > 0) View.VISIBLE else View.INVISIBLE
+                    if (n > 0) {
+                        text = if (n > 99) "99+" else n.toString()
+                        background = TodayDot(Look.fg(dark))
+                        typeface = android.graphics.Typeface.create(typeface, android.graphics.Typeface.BOLD)
+                    } else {
+                        text = ""
+                        background = RingDot(Look.dim(dark), 1.5f * resources.displayMetrics.density)
+                    }
+                    visibility = if (app != null) View.VISIBLE else View.INVISIBLE
                     setOnClickListener(open); setOnLongClickListener(menu)
                 }
-                row.addView(badge, LinearLayout.LayoutParams(d, d).apply {
-                    gravity = Gravity.CENTER_VERTICAL
-                    marginEnd = Look.dp(this@MainActivity, 12)
-                })
+                head.addView(badge, LinearLayout.LayoutParams(dotSize, dotSize).apply { marginEnd = dotGap })
             }
             val t = text(26f, if (app == null) Look.dim(dark) else Look.fg(dark)).apply {
                 text = if (app == null) "pilih aplikasi" else Apps.label(prefs, app)
                 alpha = if (app == null) 0.6f else 1f
                 maxLines = 1
-                setPadding(0, v, 0, v)
+                setPadding(0, v, 0, if (msgs.isEmpty()) v else Look.dp(this@MainActivity, 2))
                 setOnClickListener(open); setOnLongClickListener(menu)
             }
-            row.addView(t, wrap())
-            val pv = if (withPreview && app != null) NotifService.preview(app) else null
-            if (pv != null) {
-                row.addView(text(13f, Look.dim(dark)).apply {
-                    text = Apps.brief(pv.text)
+            head.addView(t, wrap())
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Look.gravity(prefs)
+                addView(head, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            }
+            // pesan di bawah nama, rata dengan nama
+            val indent = if (withCount) dotSize + dotGap else 0
+            for ((k, pv) in msgs.withIndex()) {
+                val m = text(13f, Look.dim(dark)).apply {
+                    text = pv.text
                     maxLines = 1
                     ellipsize = android.text.TextUtils.TruncateAt.END
-                    setPadding(Look.dp(this@MainActivity, 12), v, 0, v)
+                    gravity = Look.gravity(prefs)
+                    setPadding(indent, Look.dp(this@MainActivity, 1), 0,
+                        if (k == msgs.size - 1) v else Look.dp(this@MainActivity, 1))
                     setOnClickListener {
                         if (NotifService.open(this@MainActivity, pv)) Apps.bumpUsage(this@MainActivity, app!!)
                         else Apps.launch(this@MainActivity, app!!)
                     }
                     setOnLongClickListener(menu)
-                }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                }
+                row.addView(m, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+                if (k == 0) firstMsgs.add(m) else secondMsgs.add(m)
             }
             appsBox.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
             homeAppViews.add(t)
             homeRows.add(row)
+        }
+        // kalau tidak muat: sembunyikan pesan kedua dulu (dari bawah), lalu pesan pertama
+        if (firstMsgs.isNotEmpty()) appsBox.post {
+            var over = (0 until appsBox.childCount).sumOf { appsBox.getChildAt(it).height } - appsBox.height
+            for (m in secondMsgs.asReversed() + firstMsgs.asReversed()) {
+                if (over <= 0) break
+                over -= m.height
+                m.visibility = View.GONE
+            }
         }
         renderDock()
     }
@@ -578,7 +657,7 @@ class MainActivity : Activity() {
             when (w) {
                 0 -> openDrawer(slot)
                 1 -> {
-                    val glyphs = GlyphView.Glyph.entries
+                    val glyphs = GlyphView.Glyph.entries.filter { it.pickable }
                     val cur = prefs.dockGlyph(i)?.let { n -> glyphs.indexOfFirst { it.name == n } }?.takeIf { it >= 0 } ?: 0
                     Look.dialog(this, prefs).setTitle("Ikon")
                         .setSingleChoiceItems(glyphs.map { it.title }.toTypedArray(), cur) { d, g ->
@@ -706,6 +785,7 @@ class MainActivity : Activity() {
         drawer.visibility = View.VISIBLE
         home.visibility = View.GONE
         stage?.visibility = View.GONE
+        birds?.visibility = View.GONE
         drawerOpen = true
         if (prefs.autoKeyboard) {
             search.requestFocus()
@@ -722,6 +802,7 @@ class MainActivity : Activity() {
         drawer.visibility = View.GONE
         home.visibility = View.VISIBLE
         stage?.visibility = View.VISIBLE
+        birds?.visibility = View.VISIBLE
         drawerOpen = false
         pickSlot = null
     }
@@ -871,6 +952,7 @@ class MainActivity : Activity() {
 
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
         if (drawerOpen) return super.dispatchTouchEvent(ev)
+        if (ev.actionMasked == MotionEvent.ACTION_DOWN) birds?.scareAt(ev.rawX, ev.rawY)
         flung = false
         gestures.onTouchEvent(ev)
         if (flung) {

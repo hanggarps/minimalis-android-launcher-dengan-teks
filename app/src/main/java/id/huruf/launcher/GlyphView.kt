@@ -16,10 +16,12 @@ import kotlin.math.sin
  */
 class GlyphView(ctx: Context) : View(ctx) {
 
-    enum class Glyph(val title: String) {
+    enum class Glyph(val title: String, val pickable: Boolean = true) {
         AUTO("Otomatis"), CAMERA("Kamera"), GALLERY("Galeri"), SETTINGS("Roda gigi"),
         SPARK("Kilau"), PIN("Pin peta"), GLOBE("Globe"), CHAT("Pesan"), PHONE("Telepon"),
         MUSIC("Musik"), MAIL("Surat"), CLOCK("Jam"), LETTER("Huruf awal"),
+        // tombol pemutar musik, tidak ditawarkan sebagai ikon bar bawah
+        PREV("Sebelumnya", false), PLAY("Putar", false), PAUSE("Jeda", false), NEXT("Berikutnya", false),
     }
 
     var glyph = Glyph.LETTER; set(v) { field = v; invalidate() }
@@ -137,6 +139,24 @@ class GlyphView(ctx: Context) : View(ctx) {
                 rr(c, 2.5f, 5.5f, 21.5f, 18.5f, 2.5f)
                 path.moveTo(3.5f, 7f); path.lineTo(12f, 13f); path.lineTo(20.5f, 7f)
                 c.drawPath(path, stroke)
+            }
+            Glyph.PREV -> {
+                c.drawLine(6.5f, 6.5f, 6.5f, 17.5f, stroke)
+                path.moveTo(17.5f, 6.5f); path.lineTo(9.5f, 12f); path.lineTo(17.5f, 17.5f); path.close()
+                c.drawPath(path, stroke)
+            }
+            Glyph.NEXT -> {
+                c.drawLine(17.5f, 6.5f, 17.5f, 17.5f, stroke)
+                path.moveTo(6.5f, 6.5f); path.lineTo(14.5f, 12f); path.lineTo(6.5f, 17.5f); path.close()
+                c.drawPath(path, stroke)
+            }
+            Glyph.PLAY -> {
+                path.moveTo(8f, 5.5f); path.lineTo(18.5f, 12f); path.lineTo(8f, 18.5f); path.close()
+                c.drawPath(path, stroke)
+            }
+            Glyph.PAUSE -> {
+                c.drawLine(9f, 6f, 9f, 18f, stroke)
+                c.drawLine(15f, 6f, 15f, 18f, stroke)
             }
             Glyph.CLOCK -> {
                 c.drawCircle(12f, 12f, 9.2f, stroke)

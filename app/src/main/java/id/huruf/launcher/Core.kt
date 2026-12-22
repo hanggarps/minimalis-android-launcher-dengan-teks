@@ -100,8 +100,8 @@ class Prefs(ctx: Context) {
     var drawerIndex get() = bool("drawerIndex", true); set(v) = put("drawerIndex", v)
     /** Baris musik / panggilan yang sedang berlangsung di beranda. */
     var nowPlaying get() = bool("nowPlaying", true); set(v) = put("nowPlaying", v)
-    /** Gelombang ikut suara musik sungguhan (butuh izin mikrofon). */
-    var waveFromAudio get() = bool("waveFromAudio", false); set(v) = put("waveFromAudio", v)
+    /** Dua burung pipit dot matrix yang terbang dan hinggap. */
+    var birds get() = bool("birds", false); set(v) = put("birds", v)
     /** Nomor urut di laci aplikasi. */
     var drawerNumbers get() = bool("drawerNumbers", true); set(v) = put("drawerNumbers", v)
 

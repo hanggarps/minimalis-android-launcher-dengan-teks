@@ -42,11 +42,6 @@ class SettingsActivity : Activity() {
 
     private fun onOff(b: Boolean) = if (b) "aktif" else "mati"
 
-    override fun onRequestPermissionsResult(code: Int, perms: Array<out String>, results: IntArray) {
-        super.onRequestPermissionsResult(code, perms, results)
-        render()
-    }
-
     private fun render() {
         dark = Look.isDark(this, prefs)
         Look.applyBars(this, prefs)
@@ -111,6 +106,7 @@ class SettingsActivity : Activity() {
         row("Kucing dot matrix", catNames[prefs.catMode.coerceIn(0, 2)]) {
             choose("Kucing dot matrix", catNames, prefs.catMode) { prefs.catMode = it }
         }
+        toggle("Burung pipit (dua, terbang dan hinggap)", prefs.birds) { prefs.birds = it }
         fun notifState(on: Boolean) = when {
             !on -> "mati"
             NotifService.hasAccess(this) -> "aktif"
@@ -132,32 +128,6 @@ class SettingsActivity : Activity() {
             prefs.nowPlaying = !prefs.nowPlaying
             if (prefs.nowPlaying) askNotifAccess()
             render()
-        }
-        if (prefs.nowPlaying) {
-            val micOk = checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED
-            row(
-                "Gelombang ikut suara musik",
-                when {
-                    !prefs.waveFromAudio -> "mati (gelombang animasi)"
-                    micOk -> "aktif"
-                    else -> "aktif, tapi izin mikrofon belum diberikan"
-                },
-            ) {
-                prefs.waveFromAudio = !prefs.waveFromAudio
-                if (prefs.waveFromAudio && !micOk) {
-                    Look.dialog(this, prefs)
-                        .setTitle("Izin mikrofon")
-                        .setMessage(
-                            "Supaya gelombang bisa mengikuti musik, Android meminta izin mikrofon. Huruf tidak merekam " +
-                                "suaramu: yang dibaca hanya besar-kecil nada musik yang sedang keluar dari HP, dan tidak disimpan. " +
-                                "Saat telepon, Android tidak mengizinkan membaca suara panggilan, jadi gelombangnya animasi.",
-                        )
-                        .setPositiveButton("Lanjut") { _, _ -> requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO), 7) }
-                        .setNegativeButton("Nanti", null)
-                        .show()
-                }
-                render()
-            }
         }
 
         section("cuaca")
@@ -214,7 +184,7 @@ class SettingsActivity : Activity() {
         row("Tekan lama di beranda", "pengaturan ini") {}
 
         section("tentang")
-        row("Huruf 1.15", "launcher minimalis, hanya teks") {}
+        row("Huruf 1.16", "launcher minimalis, hanya teks") {}
     }
 
     // ---------- Komponen ----------

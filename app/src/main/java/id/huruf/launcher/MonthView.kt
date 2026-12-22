@@ -23,6 +23,21 @@ class TodayDot(color: Int) : Drawable() {
     override fun getOpacity() = PixelFormat.TRANSLUCENT
 }
 
+/** Bulatan kosong (garis saja): tanda aplikasi tanpa notifikasi. */
+class RingDot(color: Int, private val strokePx: Float) : Drawable() {
+    private val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        this.color = color; style = Paint.Style.STROKE; strokeWidth = strokePx
+    }
+    override fun draw(c: Canvas) {
+        val b = bounds
+        c.drawCircle(b.exactCenterX(), b.exactCenterY(), min(b.width(), b.height()) * 0.42f - strokePx / 2, p)
+    }
+    override fun setAlpha(alpha: Int) { p.alpha = alpha }
+    override fun setColorFilter(cf: ColorFilter?) { p.colorFilter = cf }
+    @Deprecated("Deprecated in Java")
+    override fun getOpacity() = PixelFormat.TRANSLUCENT
+}
+
 /** Bar baterai dot matrix: 20 titik yang menyala sesuai persen (angkanya TextView terpisah). */
 class BatteryBar(ctx: Context) : View(ctx) {
 
