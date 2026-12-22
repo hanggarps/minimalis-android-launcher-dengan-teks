@@ -30,6 +30,8 @@ data class AppItem(
     val isWork: Boolean,
     /** Waktu pertama dipasang (ms), untuk urutan "baru dipasang". */
     val installed: Long = 0L,
+    /** Aplikasi ini ditandai sebagai game oleh pembuatnya (kategori Game). */
+    val game: Boolean = false,
 ) {
     val key: String get() = "$pkg/$cls/$serial"
 }
@@ -106,6 +108,12 @@ class Prefs(ctx: Context) {
     var financeUrl get() = str("financeUrl"); set(v) = put("financeUrl", v)
     /** Tab Finance berwarna seperti dashboard asli (false = mono dot matrix). */
     var financeColor get() = bool("financeColor", false); set(v) = put("financeColor", v)
+    /** Tab Games (daftar game) dan tab Media (pemutar musik retro). */
+    var tabGames get() = bool("tabGames", true); set(v) = put("tabGames", v)
+    var tabMedia get() = bool("tabMedia", true); set(v) = put("tabMedia", v)
+    /** Game yang ditambah/dihapus manual dari tab Games (kunci aplikasi). */
+    var gamesAdded: Set<String> get() = sp.getStringSet("gamesAdded", emptySet())!!.toSet(); set(v) = put("gamesAdded", v)
+    var gamesRemoved: Set<String> get() = sp.getStringSet("gamesRemoved", emptySet())!!.toSet(); set(v) = put("gamesRemoved", v)
     /** Nomor urut di laci aplikasi. */
     var drawerNumbers get() = bool("drawerNumbers", true); set(v) = put("drawerNumbers", v)
 
@@ -138,7 +146,9 @@ object Apps {
             for (a in list) {
                 val ci = a.componentName
                 if (ci.packageName == ctx.packageName) continue
-                out.add(AppItem(a.label.toString(), ci.packageName, ci.className, user, serial, user != me, a.firstInstallTime))
+                out.add(AppItem(a.label.toString(), ci.packageName, ci.className, user, serial, user != me, a.firstInstallTime,
+                    a.applicationInfo.category == android.content.pm.ApplicationInfo.CATEGORY_GAME ||
+                        @Suppress("DEPRECATION") (a.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_IS_GAME != 0)))
             }
         }
         return out.sortedWith(compareBy({ norm(it.label) }, { it.isWork }))

@@ -130,6 +130,10 @@ class SettingsActivity : Activity() {
             render()
         }
 
+        section("tab")
+        toggle("Tab Games (daftar game)", prefs.tabGames) { prefs.tabGames = it }
+        toggle("Tab Media (pemutar musik retro)", prefs.tabMedia) { prefs.tabMedia = it; if (it) askNotifAccess() }
+
         section("finance")
         row("Tautan Apps Script", if (prefs.financeUrl != null) "terpasang (ketuk untuk ganti)" else "mati (ketuk untuk mengisi)") { financeUrl() }
         if (prefs.financeUrl != null) {
@@ -192,7 +196,7 @@ class SettingsActivity : Activity() {
         row("Tekan lama di beranda", "pengaturan ini") {}
 
         section("tentang")
-        row("Huruf 1.20", "launcher minimalis, hanya teks") {}
+        row("Huruf 1.21", "launcher minimalis, hanya teks") {}
     }
 
     // ---------- Komponen ----------

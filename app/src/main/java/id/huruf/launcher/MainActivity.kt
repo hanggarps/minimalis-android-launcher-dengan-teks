@@ -34,6 +34,7 @@ import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ListView
+import android.widget.ScrollView
 import android.widget.TextClock
 import android.widget.TextView
 import android.widget.Toast
@@ -74,8 +75,13 @@ class MainActivity : Activity() {
     private var nowMedia: NowPlaying.Media? = null
     private var nowPoll = 0
     private var drawerOpen = false
-    private var financeOpen = false
-    private var financeView: View? = null
+    /** Tab yang sedang dibuka: [TAB_HOME], [TAB_FIN], [TAB_GAMES], [TAB_MEDIA]. */
+    private var tab = TAB_HOME
+    private val onTab get() = tab != TAB_HOME
+    private val financeOpen get() = tab == TAB_FIN
+    private var tabView: View? = null
+    private var mediaPage: MediaPage? = null
+    private var mediaPoll = 0
     private var finPage: FinancePage? = null
     private var finStatus = ""
     private var finLoading = false
@@ -232,6 +238,7 @@ class MainActivity : Activity() {
 
     override fun onPause() {
         NotifService.onChange = null
+        ui.removeCallbacks(mediaTick)
         ui.removeCallbacks(nowTick)
         try { unregisterReceiver(tickReceiver) } catch (_: Exception) { }
         super.onPause()
@@ -241,14 +248,14 @@ class MainActivity : Activity() {
         super.onNewIntent(intent)
         // Tombol beranda ditekan saat sudah di beranda.
         closeDrawer()
-        closeFinance()
+        closeTab()
     }
 
     @Deprecated("Deprecated in Java")
     @Suppress("DEPRECATION")
     override fun onBackPressed() {
         if (drawerOpen) closeDrawer()
-        else if (financeOpen) closeFinance()
+        else if (onTab) closeTab()
         // Di beranda, tombol kembali tidak melakukan apa-apa.
     }
 
@@ -291,17 +298,25 @@ class MainActivity : Activity() {
         }
         buildDrawer()
         renderHome()
-        financeView = null
-        if (financeOpen && prefs.financeUrl != null) openFinance() else financeOpen = false
+        tabView = null
+        if (onTab && tab in tabsAvailable()) openTab(tab) else tab = TAB_HOME
     }
 
-    // ---------- Tab Beranda / Finance ----------
+    // ---------- Tab: Home / Finance / Games / Media ----------
+
+    /** Tab yang tersedia, urut kiri ke kanan. */
+    private fun tabsAvailable(): List<Int> = listOfNotNull(
+        TAB_HOME,
+        TAB_FIN.takeIf { prefs.financeUrl != null },
+        TAB_GAMES.takeIf { prefs.tabGames },
+        TAB_MEDIA.takeIf { prefs.tabMedia },
+    )
 
     /**
-     * Tab Home / Finance: satu blok memanjang selebar deretan ikon bar bawah, tepat di atasnya.
-     * Tab aktif terisi penuh, tab lain hanya garis tipis.
+     * Blok tab memanjang selebar deretan ikon bar bawah, tepat di atasnya. Tab aktif terisi penuh dengan
+     * ikon dan nama; tab lain hanya ikon (supaya empat tab tetap muat).
      */
-    private fun tabRow(onFinance: Boolean, fg: Int, dim: Int, bg: Int): View = LinearLayout(this).apply {
+    private fun tabRow(active: Int, fg: Int, dim: Int, bg: Int): View = LinearLayout(this).apply {
         val d = resources.displayMetrics.density
         orientation = LinearLayout.HORIZONTAL
         val pad = Look.dp(this@MainActivity, 3)
@@ -310,33 +325,35 @@ class MainActivity : Activity() {
             cornerRadius = 14 * d
             setStroke(Math.max(1, (1 * d).toInt()), dim)
         }
-        fun tab(label: String, g: GlyphView.Glyph, active: Boolean, go: () -> Unit) = LinearLayout(this@MainActivity).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
-            val ink = if (active) bg else dim
-            if (active) background = GradientDrawable().apply { cornerRadius = 11 * d; setColor(fg) }
-            addView(GlyphView(this@MainActivity).apply {
-                glyph = g; color = ink; iconSizePx = Look.dp(this@MainActivity, 18)
-            }, LinearLayout.LayoutParams(Look.dp(this@MainActivity, 20), Look.dp(this@MainActivity, 20)).apply {
-                marginEnd = Look.dp(this@MainActivity, 8)
-            })
-            addView(text(14f, ink, fixed = true).apply { text = label }, wrap())
-            setOnClickListener { go() }
-            contentDescription = label
+        val tabs = tabsAvailable()
+        val few = tabs.size <= 2
+        for (t in tabs) {
+            val on = t == active
+            val (label, g) = TAB_INFO.getValue(t)
+            addView(LinearLayout(this@MainActivity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER
+                val ink = if (on) bg else dim
+                if (on) background = GradientDrawable().apply { cornerRadius = 11 * d; setColor(fg) }
+                addView(GlyphView(this@MainActivity).apply {
+                    glyph = g; color = ink; iconSizePx = Look.dp(this@MainActivity, 18)
+                }, LinearLayout.LayoutParams(Look.dp(this@MainActivity, 20), Look.dp(this@MainActivity, 20)))
+                if (on || few) addView(text(14f, ink, fixed = true).apply {
+                    text = label; maxLines = 1
+                }, wrap().apply { marginStart = Look.dp(this@MainActivity, 8) })
+                setOnClickListener { openTab(t) }
+                contentDescription = label
+            }, LinearLayout.LayoutParams(0, Look.dp(this@MainActivity, 36), if (on && !few) 2.2f else 1f))
         }
-        val lp = { LinearLayout.LayoutParams(0, Look.dp(this@MainActivity, 36), 1f) }
-        addView(tab("Home", GlyphView.Glyph.HOME, !onFinance) { closeFinance() }, lp())
-        addView(tab("Finance", GlyphView.Glyph.MONEY, onFinance) { openFinance() }, lp())
     }
 
-    /** Pasang ulang blok tab di beranda (warna mengikuti tab yang aktif). */
+    /** Pasang ulang blok tab (warna mengikuti tab yang aktif). */
     private fun refreshTabs() {
         val old = homeTabs ?: return
         val i = home.indexOfChild(old)
         if (i < 0) return
-        val colored = financeOpen && prefs.financeColor
-        val pal = if (colored) FinPalette.COLOR else FinPalette.mono(dark)
-        val v = tabRow(financeOpen, pal.ink, pal.soft, pal.bg)
+        val pal = if (financeOpen && prefs.financeColor) FinPalette.COLOR else FinPalette.mono(dark)
+        val v = tabRow(tab, pal.ink, pal.soft, pal.bg)
         v.layoutParams = old.layoutParams
         home.removeViewAt(i)
         home.addView(v, i)
@@ -359,49 +376,76 @@ class MainActivity : Activity() {
                 .filter { it.isNotBlank() }.joinToString("\n")
         }
         Look.dialog(this, prefs).setTitle(Money.dayLabel(date)).setMessage(msg)
-            .setPositiveButton("Buka Finance") { _, _ -> openFinance() }
+            .setPositiveButton("Buka Finance") { _, _ -> openTab(TAB_FIN) }
             .setNegativeButton("Tutup", null).show()
     }
 
-    private fun openFinance() {
-        if (prefs.financeUrl == null) return
+    private fun openTab(t: Int) {
+        if (t == TAB_HOME) { closeTab(); return }
+        if (t !in tabsAvailable()) return
         closeDrawer()
-        financeOpen = true
-        renderFinance()
-        if (Finance.cacheAgeMs(this) > 10 * 60_000L) loadFinance()
+        tab = t
+        renderTab()
+        if (t == TAB_FIN && Finance.cacheAgeMs(this) > 10 * 60_000L) loadFinance()
     }
 
-    private fun renderFinance() {
-        val pg = FinancePage(this, prefs, dark, onRefresh = { finStatus = ""; loadFinance() }, onToggleColor = {
-            prefs.financeColor = !prefs.financeColor; renderFinance()
-        })
-        pg.month = finPage?.month
-        finPage = pg
-        pg.rebuild = { renderFinance() }
-        val data = Finance.cached(this)
-        val status = when {
-            finLoading -> "mengambil data…"
-            finStatus.isNotEmpty() -> finStatus
-            data != null -> "data per " + data.stamp.replace('T', ' ')
-            else -> ""
+    /** Geser kiri/kanan: tab berikutnya / sebelumnya. */
+    private fun stepTab(dir: Int): Boolean {
+        val tabs = tabsAvailable()
+        val i = tabs.indexOf(tab)
+        val j = i + dir
+        if (i < 0 || j !in tabs.indices) return false
+        openTab(tabs[j]); return true
+    }
+
+    /** Bangun isi tab yang aktif di atas beranda; blok tab dan bar bawah tetap di tempatnya. */
+    private fun renderTab() {
+        mediaPage = null
+        ui.removeCallbacks(mediaTick)
+        val colored = financeOpen && prefs.financeColor
+        val v: View = when (tab) {
+            TAB_FIN -> {
+                val pg = FinancePage(this, prefs, dark, onRefresh = { finStatus = ""; loadFinance() }, onToggleColor = {
+                    prefs.financeColor = !prefs.financeColor; renderTab()
+                })
+                pg.month = finPage?.month
+                finPage = pg
+                pg.rebuild = { renderTab() }
+                val data = Finance.cached(this)
+                val status = when {
+                    finLoading -> "mengambil data…"
+                    finStatus.isNotEmpty() -> finStatus
+                    data != null -> "data per " + data.stamp.replace('T', ' ')
+                    else -> ""
+                }
+                pg.build(data, status)
+            }
+            TAB_GAMES -> gamesView()
+            else -> {
+                val mp = MediaPage(this, prefs, dark) { m -> openMediaSource(m) }
+                mediaPage = mp
+                mp.build().also {
+                    mp.update(now.current())
+                    mediaPoll = 0
+                    ui.post(mediaTick)
+                }
+            }
         }
-        val pal = if (prefs.financeColor) FinPalette.COLOR else FinPalette.mono(dark)
-        val v = pg.build(data, status)
-        financeView?.let { root.removeView(it) }
-        financeView = v
-        // halaman Finance menutup bagian atas beranda; blok tab dan bar bawah tetap di tempatnya
+        tabView?.let { root.removeView(it) }
+        tabView = v
         root.addView(v, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-        fitFinance()
+        fitTab()
         refreshTabs()
         renderDock()
         stage?.visibility = View.GONE
         birds?.visibility = View.GONE
-        window.decorView.setBackgroundColor(pal.bg)
-        if (Build.VERSION.SDK_INT >= 30) {
-            val light = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
-            val lightBg = pal.colored || !dark
-            window.insetsController?.setSystemBarsAppearance(if (lightBg) light else 0, light)
-        }
+        if (colored) {
+            window.decorView.setBackgroundColor(FinPalette.COLOR.bg)
+            if (Build.VERSION.SDK_INT >= 30) {
+                val light = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
+                window.insetsController?.setSystemBarsAppearance(light, light)
+            }
+        } else Look.applyBars(this, prefs)
     }
 
     private fun loadFinance() {
@@ -411,7 +455,7 @@ class MainActivity : Activity() {
         if (now - lastFinTry < 30_000L && finStatus.isNotEmpty()) return  // baru saja gagal: tunggu ↻
         lastFinTry = now
         finLoading = true; finStatus = ""
-        if (financeOpen) renderFinance()
+        if (financeOpen) renderTab()
         io.execute {
             val err = Finance.fetch(applicationContext, url)
             ui.post {
@@ -419,16 +463,18 @@ class MainActivity : Activity() {
                 finStatus = err ?: ""
                 // data baru: bangun ulang beranda supaya tanda jadwal di kalender ikut diperbarui
                 if (err == null && !drawerOpen && !isFinishing) build()
-                else if (financeOpen) renderFinance()
+                else if (financeOpen) renderTab()
             }
         }
     }
 
-    private fun closeFinance() {
-        if (!financeOpen) return
-        financeOpen = false
-        financeView?.let { root.removeView(it) }
-        financeView = null
+    private fun closeTab() {
+        if (!onTab) return
+        tab = TAB_HOME
+        mediaPage = null
+        ui.removeCallbacks(mediaTick)
+        tabView?.let { root.removeView(it) }
+        tabView = null
         stage?.visibility = View.VISIBLE
         birds?.visibility = View.VISIBLE
         Look.applyBars(this, prefs)
@@ -436,14 +482,95 @@ class MainActivity : Activity() {
         renderDock()
     }
 
-    /** Batas bawah halaman Finance = sedikit di atas blok tab. */
-    private fun fitFinance() {
-        val v = financeView ?: return
+    /** Batas bawah halaman tab = sedikit di atas blok tab. */
+    private fun fitTab() {
+        val v = tabView ?: return
         val tabs = homeTabs ?: return
-        if (home.height == 0 || tabs.top == 0) { home.post { fitFinance() }; return }
+        if (home.height == 0 || tabs.top == 0) { home.post { fitTab() }; return }
         val lp = v.layoutParams as FrameLayout.LayoutParams
         val want = home.height - tabs.top + Look.dp(this, 8)
         if (lp.bottomMargin != want) { lp.bottomMargin = want; v.layoutParams = lp }
+    }
+
+    // ---------- Tab Media ----------
+
+    private val mediaTick: Runnable = object : Runnable {
+        override fun run() {
+            val mp = mediaPage ?: return
+            if (mediaPoll <= 0) { mp.update(now.current()); mediaPoll = 20 }
+            mediaPoll--
+            if (!drawerOpen) mp.tick()
+            ui.postDelayed(this, 50L)
+        }
+    }
+
+    /** Buka aplikasi musik: sesi yang aktif, atau aplikasi musik pilihan (dipilih sekali). */
+    private fun openMediaSource(m: NowPlaying.Media?) {
+        if (m != null) {
+            val ok = m.controller.sessionActivity?.let { try { it.send(); true } catch (_: Exception) { false } } ?: false
+            if (!ok) packageManager.getLaunchIntentForPackage(m.pkg)?.let { tryStart(it) }
+            return
+        }
+        val app = allApps.find { it.key == prefs.slot("media_app") }
+        if (app != null) Apps.launch(this, app) else openDrawer("media_app")
+    }
+
+    // ---------- Tab Games ----------
+
+    private fun gameList(): List<AppItem> {
+        val added = prefs.gamesAdded; val removed = prefs.gamesRemoved; val hidden = prefs.hidden
+        return allApps.filter { (it.game || it.key in added) && it.key !in removed && it.key !in hidden }
+            .sortedBy { Apps.norm(Apps.label(prefs, it)) }
+    }
+
+    private fun gamesView(): View {
+        val fg = Look.fg(dark); val dim = Look.dim(dark)
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, Look.dp(this@MainActivity, 8), 0, Look.dp(this@MainActivity, 16)) }
+        val games = gameList()
+        box.addView(text(12f, dim, fixed = true).apply {
+            text = "GAMES  ·  ${games.size}"; letterSpacing = 0.12f
+            setPadding(0, 0, 0, Look.dp(this@MainActivity, 14))
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        if (games.isEmpty()) box.addView(text(14f, dim).apply {
+            text = "Belum ada game terdeteksi. Ketuk + tambah game untuk memilih sendiri."
+        }, wrap())
+        for ((i, app) in games.withIndex()) {
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                val pv = Look.dp(this@MainActivity, 9)
+                setPadding(0, pv, 0, pv)
+                addView(text(13f, dim, fixed = true).apply { text = "%02d".format(i + 1) },
+                    LinearLayout.LayoutParams(Look.dp(this@MainActivity, 34), ViewGroup.LayoutParams.WRAP_CONTENT))
+                addView(text(24f, fg).apply {
+                    text = Apps.label(prefs, app); maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END
+                }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                setOnClickListener { Apps.launch(this@MainActivity, app) }
+                setOnLongClickListener {
+                    Look.dialog(this@MainActivity, prefs).setTitle(Apps.label(prefs, app))
+                        .setItems(arrayOf("Hapus dari Games", "Info aplikasi")) { _, w ->
+                            if (w == 0) {
+                                prefs.gamesAdded = prefs.gamesAdded - app.key
+                                if (app.game) prefs.gamesRemoved = prefs.gamesRemoved + app.key
+                                renderTab()
+                            } else Apps.appInfo(this@MainActivity, app)
+                        }.show()
+                    true
+                }
+            }
+            box.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        }
+        box.addView(text(14f, dim).apply {
+            text = "+ tambah game"
+            setPadding(0, Look.dp(this@MainActivity, 16), 0, Look.dp(this@MainActivity, 8))
+            setOnClickListener { openDrawer("game_add") }
+        }, wrap())
+        return ScrollView(this).apply {
+            isVerticalScrollBarEnabled = false
+            overScrollMode = View.OVER_SCROLL_NEVER
+            setBackgroundColor(Look.bg(dark))
+            addView(box, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        }
     }
 
     /** Teks dengan huruf pilihan. [fixed] = ukuran tidak ikut pengaturan "Ukuran teks". */
@@ -570,8 +697,8 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER_VERTICAL
         }
         homeTabs = null
-        if (prefs.financeUrl != null) {
-            val tabs = tabRow(false, Look.fg(dark), Look.dim(dark), Look.bg(dark))
+        if (tabsAvailable().size > 1) {
+            val tabs = tabRow(TAB_HOME, Look.fg(dark), Look.dim(dark), Look.bg(dark))
             homeTabs = tabs
             home.addView(tabs, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                 topMargin = Look.dp(this@MainActivity, 8)
@@ -813,7 +940,7 @@ class MainActivity : Activity() {
         val n = prefs.dockCount
         dock.visibility = if (n > 0) View.VISIBLE else View.GONE
         // tab Finance punya deretan ikon sendiri (slot 10, 11, …), diatur seperti bar bawah biasa
-        val base = if (financeOpen) FIN_DOCK else 0
+        val base = tab * 10
         for (k in 0 until n) {
             val i = base + k
             val slot = "dock_$i"
@@ -970,8 +1097,8 @@ class MainActivity : Activity() {
     // ---------- Laci aplikasi ----------
 
     private fun openDrawer(slot: String?) {
-        if (financeOpen) {
-            financeView?.visibility = View.GONE
+        if (onTab) {
+            tabView?.visibility = View.GONE
             Look.applyBars(this, prefs)
         }
         pickSlot = slot
@@ -979,6 +1106,8 @@ class MainActivity : Activity() {
             slot == null -> ""
             slot.startsWith("home_") -> "pilih aplikasi untuk beranda"
             slot.startsWith("dock_") -> "pilih aplikasi untuk bar bawah"
+            slot == "game_add" -> "pilih game untuk tab Games"
+            slot == "media_app" -> "pilih aplikasi musik"
             slot == "swipeLeft" -> "pilih aplikasi untuk geser kiri"
             else -> "pilih aplikasi untuk geser kanan"
         }
@@ -1007,7 +1136,7 @@ class MainActivity : Activity() {
         home.visibility = View.VISIBLE
         drawerOpen = false
         pickSlot = null
-        if (financeOpen) renderFinance()   // kembali ke tab Finance (warna & bar ikut lagi)
+        if (onTab) renderTab()   // kembali ke tab yang tadi dibuka (warna & bar ikut lagi)
         else {
             stage?.visibility = View.VISIBLE
             birds?.visibility = View.VISIBLE
@@ -1060,6 +1189,12 @@ class MainActivity : Activity() {
 
         private fun choose(app: AppItem) {
         val slot = pickSlot
+        if (slot == "game_add") {
+            prefs.gamesAdded = prefs.gamesAdded + app.key
+            prefs.gamesRemoved = prefs.gamesRemoved - app.key
+            closeDrawer()
+            return
+        }
         if (slot != null) {
             prefs.setSlot(slot, app.key)
             if (slot.startsWith("dock_")) slot.removePrefix("dock_").toInt().let { prefs.setDockLabel(it, null); prefs.setDockGlyph(it, null) }
@@ -1192,16 +1327,16 @@ class MainActivity : Activity() {
             val dx = e2.x - e1.x
             val dy = e2.y - e1.y
             val min = Look.dp(this@MainActivity, 70)
-            if (financeOpen) {
-                // di tab Finance hanya geser kanan (kembali ke beranda); geser atas-bawah untuk menggulir
-                if (abs(dx) > abs(dy) && dx > min) { flung = true; closeFinance() }
+            if (onTab) {
+                // di tab lain: geser kiri/kanan pindah tab; geser atas-bawah untuk menggulir
+                if (abs(dx) > abs(dy) && abs(dx) > min) { flung = true; if (!stepTab(if (dx < 0) 1 else -1) && dx > 0) closeTab() }
                 return flung
             }
             if (abs(dy) > abs(dx)) {
                 if (dy < -min) { flung = true; openDrawer(null) }
                 else if (dy > min) { flung = true; if (prefs.swipeDownSearch) openDrawer(null) else expandNotifications() }
             } else {
-                if (dx < -min && prefs.financeUrl != null && prefs.slot("swipeLeft") == null) { flung = true; openFinance() }
+                if (dx < -min && tabsAvailable().size > 1 && prefs.slot("swipeLeft") == null) { flung = true; stepTab(1) }
                 else if (dx < -min) { flung = true; swipeApp("swipeLeft") }
                 else if (dx > min) { flung = true; swipeApp("swipeRight") }
             }
@@ -1209,13 +1344,13 @@ class MainActivity : Activity() {
         }
 
         override fun onDoubleTap(e: MotionEvent): Boolean {
-            if (financeOpen) return false
+            if (onTab) return false
             if (prefs.doubleTapLock && !onAppText(e)) lockScreen()
             return true
         }
 
         override fun onLongPress(e: MotionEvent) {
-            if (financeOpen) return
+            if (onTab) return
             if (!onAppText(e)) startActivity(Intent(this@MainActivity, SettingsActivity::class.java))
         }
     }
@@ -1303,6 +1438,16 @@ class MainActivity : Activity() {
         const val MAX_HOME = 6
         /** Slot bar bawah untuk tab Finance mulai dari nomor ini. */
         const val FIN_DOCK = 10
+        const val TAB_HOME = 0
+        const val TAB_FIN = 1
+        const val TAB_GAMES = 2
+        const val TAB_MEDIA = 3
+        val TAB_INFO = mapOf(
+            TAB_HOME to ("Home" to GlyphView.Glyph.HOME),
+            TAB_FIN to ("Finance" to GlyphView.Glyph.MONEY),
+            TAB_GAMES to ("Games" to GlyphView.Glyph.GAME),
+            TAB_MEDIA to ("Media" to GlyphView.Glyph.CASSETTE),
+        )
         val SORT_NAMES = listOf("A–Z", "Z–A", "Sering", "Baru")
     }
 }

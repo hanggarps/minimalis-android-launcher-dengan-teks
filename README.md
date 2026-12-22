@@ -60,6 +60,15 @@ Di paling bawah tab Finance ada **saran** otomatis dari angkamu sendiri, dihitun
 
 Datanya diambil dari Google Sheets lewat skrip Apps Script milikmu sendiri ([`apps-script/Code.gs`](apps-script/Code.gs)). Skrip itu hanya membaca sheet, dan ringkasan hanya dikirim ke tautan yang membawa kunci rahasia. Langkah pemasangannya ada di bagian atas file itu. Isi ID sheet-mu di `FILES`, lalu tempel URL aplikasi web beserta `?k=kunci` di Pengaturan, bagian finance, Tautan Apps Script. Data terakhir disimpan di HP, jadi tab ini tetap terbaca tanpa sinyal, dan diperbarui otomatis bila sudah lebih dari 10 menit.
 
+## Tab Games dan Media
+
+Blok tab di atas bar bawah sekarang berisi **Home, Finance, Games, Media**. Tab yang aktif menampilkan ikon dan nama, tab lain cukup ikonnya. Geser kiri atau kanan untuk pindah tab. Setiap tab punya deretan ikon bar bawahnya sendiri.
+
+- **Games**: daftar game yang terpasang (terdeteksi otomatis dari kategori Game). Ketuk **+ tambah game** untuk menambah sendiri, tahan nama game untuk menghapusnya dari daftar.
+- **Media**: pemutar musik bergaya retro yang mengendalikan aplikasi musik yang sedang aktif. Ada kaset dot matrix yang gulungannya berputar, layar dengan judul berjalan dan spektrum titik, bar posisi lagu (ketuk untuk melompat), serta tombol sebelumnya, putar/jeda, berikutnya. Kalau belum ada musik, tombol ▶ membuka aplikasi musik pilihanmu.
+
+Tab Games dan Media bisa dimatikan di Pengaturan, bagian tab. Pilihan ikon untuk bar bawah juga bertambah: Gmail, tabel (AppSheet/Sheets), catatan, kalender, WhatsApp, Instagram, YouTube, TikTok, bank, dompet digital, belanja, game, kaset, dan lainnya.
+
 ## Kunci layar dengan ketuk dua kali
 Fitur ini memakai layanan Aksesibilitas yang hanya mengunci layar. Aktifkan di
 Pengaturan HP → Aksesibilitas → "Huruf: kunci layar".
