@@ -382,55 +382,52 @@ class MainActivity : Activity() {
         homeAppViews.clear()
         val byKey = allApps.associateBy { it.key }
         val withPreview = prefs.notifPreview
-        val previews = ArrayList<TextView>()
+        val withCount = prefs.notifCount
         val v = Look.dp(this, 11)
         for (i in 0 until prefs.homeCount.coerceAtMost(MAX_HOME)) {
             val slot = "home_$i"
             val app = prefs.slot(slot)?.let { byKey[it] }
-            val t = text(26f, if (app == null) Look.dim(dark) else Look.fg(dark)).apply {
-                text = if (app == null) "pilih aplikasi" else Apps.labelWithCount(prefs, app, Look.dim(dark))
-                alpha = if (app == null) 0.6f else 1f
-                setPadding(0, v, 0, v)
-                setOnClickListener { if (app != null) Apps.launch(this@MainActivity, app) else openDrawer(slot) }
-                setOnLongClickListener { slotMenu(slot, app); true }
+            val open = View.OnClickListener { if (app != null) Apps.launch(this@MainActivity, app) else openDrawer(slot) }
+            val menu = View.OnLongClickListener { slotMenu(slot, app); true }
+            // satu baris: [jumlah]  Nama  pesan singkat
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Look.gravity(prefs)
+                isBaselineAligned = true
             }
+            if (withCount) {
+                val n = app?.let { NotifService.count(it) } ?: 0
+                row.addView(text(13f, Look.dim(dark)).apply {
+                    text = when { n <= 0 -> ""; n > 99 -> "99+"; else -> n.toString() }
+                    gravity = Gravity.END
+                    setPadding(0, v, Look.dp(this@MainActivity, 10), v)
+                    setOnClickListener(open); setOnLongClickListener(menu)
+                }, LinearLayout.LayoutParams((Look.dp(this, 22) * Look.scale(prefs)).toInt() + Look.dp(this, 10), ViewGroup.LayoutParams.WRAP_CONTENT))
+            }
+            val t = text(26f, if (app == null) Look.dim(dark) else Look.fg(dark)).apply {
+                text = if (app == null) "pilih aplikasi" else Apps.label(prefs, app)
+                alpha = if (app == null) 0.6f else 1f
+                maxLines = 1
+                setPadding(0, v, 0, v)
+                setOnClickListener(open); setOnLongClickListener(menu)
+            }
+            row.addView(t, wrap())
             val pv = if (withPreview && app != null) NotifService.preview(app) else null
-            if (pv == null) {
-                appsBox.addView(t, wrap())
-            } else {
-                // nama + pesan terbaru di bawahnya, seperti pratinjau notifikasi
-                t.setPadding(0, v * 3 / 4, 0, Look.dp(this, 2))
-                val msg = text(13f, Look.dim(dark)).apply {
-                    text = pv.text
+            if (pv != null) {
+                row.addView(text(13f, Look.dim(dark)).apply {
+                    text = Apps.brief(pv.text)
                     maxLines = 1
                     ellipsize = android.text.TextUtils.TruncateAt.END
-                    gravity = Look.gravity(prefs)
-                    setPadding(0, 0, 0, v * 3 / 4)
+                    setPadding(Look.dp(this@MainActivity, 12), v, 0, v)
                     setOnClickListener {
                         if (NotifService.open(this@MainActivity, pv)) Apps.bumpUsage(this@MainActivity, app!!)
                         else Apps.launch(this@MainActivity, app!!)
                     }
-                    setOnLongClickListener { slotMenu(slot, app); true }
-                }
-                val col = LinearLayout(this).apply {
-                    orientation = LinearLayout.VERTICAL
-                    gravity = Look.gravity(prefs)
-                    addView(t, wrap())
-                    addView(msg, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-                }
-                appsBox.addView(col, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-                previews.add(msg)
+                    setOnLongClickListener(menu)
+                }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             }
+            appsBox.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
             homeAppViews.add(t)
-        }
-        // kalau tidak muat, sembunyikan pesan dari slot paling bawah dulu
-        if (previews.isNotEmpty()) appsBox.post {
-            var over = (0 until appsBox.childCount).sumOf { appsBox.getChildAt(it).height } - appsBox.height
-            for (m in previews.asReversed()) {
-                if (over <= 0) break
-                over -= m.height
-                m.visibility = View.GONE
-            }
         }
         renderDock()
     }

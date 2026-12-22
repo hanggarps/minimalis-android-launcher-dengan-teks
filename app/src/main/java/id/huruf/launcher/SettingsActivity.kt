@@ -111,12 +111,12 @@ class SettingsActivity : Activity() {
             NotifService.hasAccess(this) -> "aktif"
             else -> "aktif, tapi akses notifikasi belum diberikan"
         }
-        row("Jumlah notifikasi di samping nama aplikasi", notifState(prefs.notifCount)) {
+        row("Jumlah notifikasi di kiri nama aplikasi", notifState(prefs.notifCount)) {
             prefs.notifCount = !prefs.notifCount
             if (prefs.notifCount) askNotifAccess()
             render()
         }
-        row("Pesan notifikasi di bawah nama aplikasi", notifState(prefs.notifPreview)) {
+        row("Pesan notifikasi singkat di samping nama aplikasi", notifState(prefs.notifPreview)) {
             prefs.notifPreview = !prefs.notifPreview
             if (prefs.notifPreview) askNotifAccess()
             render()
@@ -175,7 +175,7 @@ class SettingsActivity : Activity() {
         row("Tekan lama di beranda", "pengaturan ini") {}
 
         section("tentang")
-        row("Huruf 1.12", "launcher minimalis, hanya teks") {}
+        row("Huruf 1.13", "launcher minimalis, hanya teks") {}
     }
 
     // ---------- Komponen ----------

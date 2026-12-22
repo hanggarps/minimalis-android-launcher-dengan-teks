@@ -179,18 +179,24 @@ object Apps {
         (p.rename(app.key) ?: app.label) + if (app.isWork) " ·kerja" else ""
 
     /** Nama aplikasi + jumlah notifikasi kecil berwarna redup di sebelah kanannya. */
+    /** Nama aplikasi dengan jumlah notifikasi kecil di sebelah kirinya. */
     fun labelWithCount(p: Prefs, app: AppItem, dimColor: Int, nameOverride: String? = null): CharSequence {
         val name = nameOverride ?: label(p, app)
         val n = if (p.notifCount) NotifService.count(app) else 0
         if (n <= 0) return name
         val badge = if (n > 99) "99+" else n.toString()
-        val sb = android.text.SpannableStringBuilder(name).append("  ")
-        val start = sb.length
-        sb.append(badge)
-        sb.setSpan(android.text.style.ForegroundColorSpan(dimColor), start, sb.length, 0)
-        sb.setSpan(android.text.style.RelativeSizeSpan(0.6f), start, sb.length, 0)
-        sb.setSpan(android.text.style.SuperscriptSpan(), start, sb.length, 0)
-        return sb
+        val sb = android.text.SpannableStringBuilder(badge)
+        sb.setSpan(android.text.style.ForegroundColorSpan(dimColor), 0, sb.length, 0)
+        sb.setSpan(android.text.style.RelativeSizeSpan(0.6f), 0, sb.length, 0)
+        return sb.append("  ").append(name)
+    }
+
+    /** Pesan notifikasi versi singkat: dipotong di batas kata, maksimal [max] huruf. */
+    fun brief(text: String, max: Int = 26): String {
+        val t = text.replace(Regex("\\s+"), " ").trim()
+        if (t.length <= max) return t
+        val cut = t.lastIndexOf(' ', max).takeIf { it >= max / 2 } ?: max
+        return t.substring(0, cut).trimEnd(' ', ',', '.', ':', '-') + "…"
     }
 
     // ---- berapa kali tiap aplikasi dibuka (hanya di HP ini), untuk urutan "paling sering" ----

@@ -39,8 +39,8 @@ Ketuk **⇅** di samping kotak pencarian untuk mengganti urutan.
 - Baterai dan cuaca (Open-Meteo, tanpa izin lokasi, kota diketik manual)
 - Status bar bisa disembunyikan
 - Kucing dot matrix: mode "Jalan-jalan" (berkeliaran, memanjat dinding, melompat ke atas tulisan, jatuh, tidur) atau "Diam di bawah"
-- Jumlah notifikasi kecil di samping nama aplikasi
-- Pesan notifikasi terbaru di bawah nama aplikasi di beranda; ketuk pesannya untuk langsung membuka percakapan itu
+- Jumlah notifikasi kecil di sebelah kiri nama aplikasi
+- Pesan notifikasi terbaru versi singkat di sebelah kanan nama aplikasi di beranda; ketuk pesannya untuk langsung membuka percakapan itu
   (keduanya butuh izin Akses notifikasi; isinya hanya ditampilkan di layar, tidak disimpan atau dikirim)
 - Laci aplikasi: strip huruf A–Z di kanan untuk melompat, dan urutan A–Z, Z–A, paling sering dibuka, atau baru dipasang
 - Mendukung profil kerja (aplikasi kerja ditandai "·kerja")
