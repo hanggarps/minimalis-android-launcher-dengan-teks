@@ -26,9 +26,18 @@ class NotifService : NotificationListenerService() {
         val autoCancel: Boolean,
     )
 
+    /** Panggilan yang sedang berlangsung (dari notifikasi panggilan aplikasi telepon/WhatsApp). */
+    class Call(
+        val name: String,
+        /** Waktu mulai (ms) kalau aplikasinya menampilkan durasi, selain itu 0. */
+        val since: Long,
+        val intent: PendingIntent?,
+        val key: String,
+    )
+
     override fun onListenerConnected() { instance = this; recount() }
     override fun onListenerDisconnected() {
-        instance = null; counts = emptyMap(); previews = emptyMap(); notifyChange()
+        instance = null; counts = emptyMap(); previews = emptyMap(); call = null; notifyChange()
     }
     override fun onNotificationPosted(sbn: StatusBarNotification?) = recount()
     override fun onNotificationRemoved(sbn: StatusBarNotification?) = recount()
@@ -37,8 +46,15 @@ class NotifService : NotificationListenerService() {
         val list = try { activeNotifications ?: emptyArray() } catch (_: Exception) { emptyArray() }
         val map = HashMap<Pair<String, UserHandle>, Int>()
         val latest = HashMap<Pair<String, UserHandle>, StatusBarNotification>()
+        var foundCall: Call? = null
         for (s in list) {
             val n = s.notification
+            if (n.category == Notification.CATEGORY_CALL && (s.isOngoing || n.flags and Notification.FLAG_FOREGROUND_SERVICE != 0)) {
+                val ex = n.extras
+                val name = ex.getCharSequence(Notification.EXTRA_TITLE)?.toString()?.trim().orEmpty()
+                val since = if (ex.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER)) n.`when` else 0L
+                if (foundCall == null || since > 0) foundCall = Call(name, since, n.contentIntent, s.key)
+            }
             if (n.flags and Notification.FLAG_GROUP_SUMMARY != 0) continue
             if (s.isOngoing) continue
             val k = s.packageName to s.user
@@ -47,6 +63,7 @@ class NotifService : NotificationListenerService() {
             if (cur == null || s.postTime > cur.postTime) latest[k] = s
         }
         counts = map
+        call = foundCall
         previews = latest.mapValues { (_, s) -> preview(s) }.filterValues { it.text.isNotBlank() }
         notifyChange()
     }
@@ -71,6 +88,8 @@ class NotifService : NotificationListenerService() {
             private set
         @Volatile var previews: Map<Pair<String, UserHandle>, Preview> = emptyMap()
             private set
+        @Volatile var call: Call? = null
+            private set
         /** Dipanggil (di thread utama) setiap kali notifikasi berubah. */
         var onChange: (() -> Unit)? = null
 
@@ -94,6 +113,10 @@ class NotifService : NotificationListenerService() {
                 true
             } catch (_: Exception) { false }
         }
+
+        /** Buka layar panggilan yang sedang berlangsung. */
+        fun openCall(ctx: Context, c: Call): Boolean =
+            open(ctx, Preview(c.name, c.key, c.intent, false))
 
         fun hasAccess(ctx: Context): Boolean {
             val flat = Settings.Secure.getString(ctx.contentResolver, "enabled_notification_listeners") ?: return false

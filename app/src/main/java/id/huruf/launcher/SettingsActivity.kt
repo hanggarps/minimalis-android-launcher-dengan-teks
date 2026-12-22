@@ -42,6 +42,11 @@ class SettingsActivity : Activity() {
 
     private fun onOff(b: Boolean) = if (b) "aktif" else "mati"
 
+    override fun onRequestPermissionsResult(code: Int, perms: Array<out String>, results: IntArray) {
+        super.onRequestPermissionsResult(code, perms, results)
+        render()
+    }
+
     private fun render() {
         dark = Look.isDark(this, prefs)
         Look.applyBars(this, prefs)
@@ -122,6 +127,39 @@ class SettingsActivity : Activity() {
             render()
         }
 
+        section("sedang berlangsung")
+        row("Musik & panggilan di beranda", if (prefs.nowPlaying) "aktif" else "mati") {
+            prefs.nowPlaying = !prefs.nowPlaying
+            if (prefs.nowPlaying) askNotifAccess()
+            render()
+        }
+        if (prefs.nowPlaying) {
+            val micOk = checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED
+            row(
+                "Gelombang ikut suara musik",
+                when {
+                    !prefs.waveFromAudio -> "mati (gelombang animasi)"
+                    micOk -> "aktif"
+                    else -> "aktif, tapi izin mikrofon belum diberikan"
+                },
+            ) {
+                prefs.waveFromAudio = !prefs.waveFromAudio
+                if (prefs.waveFromAudio && !micOk) {
+                    Look.dialog(this, prefs)
+                        .setTitle("Izin mikrofon")
+                        .setMessage(
+                            "Supaya gelombang bisa mengikuti musik, Android meminta izin mikrofon. Huruf tidak merekam " +
+                                "suaramu: yang dibaca hanya besar-kecil nada musik yang sedang keluar dari HP, dan tidak disimpan. " +
+                                "Saat telepon, Android tidak mengizinkan membaca suara panggilan, jadi gelombangnya animasi.",
+                        )
+                        .setPositiveButton("Lanjut") { _, _ -> requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO), 7) }
+                        .setNegativeButton("Nanti", null)
+                        .show()
+                }
+                render()
+            }
+        }
+
         section("cuaca")
         row("Kota", prefs.weatherCity ?: "mati (ketuk untuk mengisi)") { weatherCity() }
         if (prefs.weatherCity != null) {
@@ -140,6 +178,7 @@ class SettingsActivity : Activity() {
             choose("Urutan aplikasi", sorts, prefs.drawerSort) { prefs.drawerSort = it }
         }
         toggle("Strip huruf A–Z di kanan", prefs.drawerIndex) { prefs.drawerIndex = it }
+        toggle("Nomor urut aplikasi", prefs.drawerNumbers) { prefs.drawerNumbers = it }
 
         section("gestur")
         row("Geser ke atas", "laci aplikasi") {}
@@ -175,7 +214,7 @@ class SettingsActivity : Activity() {
         row("Tekan lama di beranda", "pengaturan ini") {}
 
         section("tentang")
-        row("Huruf 1.14", "launcher minimalis, hanya teks") {}
+        row("Huruf 1.15", "launcher minimalis, hanya teks") {}
     }
 
     // ---------- Komponen ----------

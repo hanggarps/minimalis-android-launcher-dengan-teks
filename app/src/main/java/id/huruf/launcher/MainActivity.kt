@@ -58,6 +58,14 @@ class MainActivity : Activity() {
     private var shown: List<AppItem> = emptyList()
     private val homeAppViews = ArrayList<View>()
     private val homeRows = ArrayList<View>()
+    private var calInset = 0
+    private var nowRow: LinearLayout? = null
+    private var wave: WaveView? = null
+    private var nowText: TextView? = null
+    private val now by lazy { NowPlaying(this) }
+    private var nowMode: NowPlaying.Mode? = null
+    private var nowMedia: NowPlaying.Media? = null
+    private var nowPoll = 0
     private var drawerOpen = false
     private var pickSlot: String? = null
     private var flung = false
@@ -144,12 +152,67 @@ class MainActivity : Activity() {
             ui.post {
                 renderHome()
                 if (drawerOpen) adapter.notifyDataSetChanged()
+                nowPoll = 0
             }
         }
+        nowPoll = 0
+        ui.removeCallbacks(nowTick)
+        ui.post(nowTick)
+    }
+
+    // ---------- Musik / panggilan yang sedang berlangsung ----------
+
+    private val nowTick: Runnable = object : Runnable {
+        override fun run() {
+            val row = nowRow
+            if (row == null) { now.stopVisualizer(); return }
+            // cek sesi setiap ~1 detik, animasi setiap 50 ms
+            if (nowPoll <= 0) { refreshNow(); nowPoll = 20 }
+            nowPoll--
+            val mode = nowMode
+            if (mode != null && !drawerOpen) {
+                now.fill(wave!!, android.os.SystemClock.uptimeMillis(), mode)
+                wave!!.step()
+            }
+            ui.postDelayed(this, if (mode != null) 50L else 1000L)
+            if (mode == null) nowPoll = 0
+        }
+    }
+
+    private fun refreshNow() {
+        val call = NotifService.call
+        val media = if (call == null) now.current() else null
+        nowMode = when { call != null -> NowPlaying.Mode.CALL; media != null -> NowPlaying.Mode.MUSIC; else -> null }
+        nowMedia = media
+        val t = nowText ?: return
+        when {
+            call != null -> {
+                val dur = if (call.since > 0) {
+                    val sec = ((System.currentTimeMillis() - call.since) / 1000).coerceAtLeast(0)
+                    "  ·  %d:%02d".format(sec / 60, sec % 60)
+                } else ""
+                t.text = "☎  " + call.name.ifEmpty { "Panggilan" } + dur
+            }
+            media != null -> t.text = "♪  " + listOf(media.title, media.artist).filter { it.isNotBlank() }.joinToString("  ·  ")
+                .ifEmpty { "Sedang diputar" }
+        }
+        nowRow?.visibility = if (nowMode != null) View.VISIBLE else View.GONE
+        if (nowMode == NowPlaying.Mode.MUSIC && prefs.waveFromAudio) now.startVisualizer() else now.stopVisualizer()
+    }
+
+    private fun openNow() {
+        val call = NotifService.call
+        if (call != null) { NotifService.openCall(this, call); return }
+        val m = nowMedia ?: return
+        val pi = m.controller.sessionActivity
+        val ok = pi != null && try { pi.send(); true } catch (_: Exception) { false }
+        if (!ok) packageManager.getLaunchIntentForPackage(m.pkg)?.let { tryStart(it) }
     }
 
     override fun onPause() {
         NotifService.onChange = null
+        ui.removeCallbacks(nowTick)
+        now.stopVisualizer()
         try { unregisterReceiver(tickReceiver) } catch (_: Exception) { }
         super.onPause()
     }
@@ -248,8 +311,31 @@ class MainActivity : Activity() {
                 topViews.add(date)
             }
         }
-        info = text(14f, Look.dim(dark)).apply { setPadding(0, Look.dp(this@MainActivity, 6), 0, 0) }
+        // baris cuaca rata dengan kalender (gaya kalender) atau dengan tepi (gaya jam besar)
+        val infoInset = if (prefs.topStyle == 0) calInset else 0
+        info = text(14f, Look.dim(dark)).apply { setPadding(infoInset, Look.dp(this@MainActivity, 6), 0, 0) }
         top.addView(info, wrap())
+        // musik atau panggilan yang sedang berlangsung: gelombang dot matrix + judul / nama
+        if (prefs.nowPlaying) {
+            val w = WaveView(this).apply { color = Look.fg(dark) }
+            val t = text(13f, Look.fg(dark), fixed = true).apply {
+                maxLines = 1
+                ellipsize = android.text.TextUtils.TruncateAt.END
+                setPadding(Look.dp(this@MainActivity, 12), 0, 0, 0)
+            }
+            nowRow = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(infoInset, Look.dp(this@MainActivity, 12), 0, 0)
+                visibility = View.GONE
+                addView(w, LinearLayout.LayoutParams(Look.dp(this@MainActivity, 126), Look.dp(this@MainActivity, 32)))
+                addView(t, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                setOnClickListener { openNow() }
+            }
+            top.addView(nowRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            wave = w; nowText = t
+            nowPoll = 0
+        } else { nowRow = null; wave = null; nowText = null }
         home.addView(top, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
 
         appsBox = LinearLayout(this).apply {
@@ -281,6 +367,7 @@ class MainActivity : Activity() {
         val cellW = (avail / 7).coerceIn(Look.dp(this, 36), Look.dp(this, 64))
         val rowH = (cellW * 0.7f).toInt().coerceIn(Look.dp(this, 30), Look.dp(this, 38))
         val inset = cellW / 4
+        calInset = inset
         val openCal = View.OnClickListener {
             tryStart(Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_CALENDAR))
         }
@@ -553,6 +640,15 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER_VERTICAL
             addView(search, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             addView(sortBtn, wrap())
+            addView(GlyphView(this@MainActivity).apply {
+                glyph = GlyphView.Glyph.SETTINGS
+                color = Look.dim(dark)
+                iconSizePx = Look.dp(this@MainActivity, 20)
+                val ph = Look.dp(this@MainActivity, 12)
+                setPadding(ph, ph, 0, ph)
+                contentDescription = "pengaturan"
+                setOnClickListener { startActivity(Intent(this@MainActivity, SettingsActivity::class.java)) }
+            }, wrap())
         }
         drawer.addView(searchRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         list = ListView(this).apply {
@@ -698,6 +794,11 @@ class MainActivity : Activity() {
                 gravity = Look.gravity(prefs)
                 val v = Look.dp(this@MainActivity, 12)
                 setPadding(0, v, 0, v)
+                // nomor urut di kiri, lebar tetap supaya nama-nama tetap sejajar
+                addView(text(14f, Look.dim(dark)).apply { gravity = Gravity.END },
+                    LinearLayout.LayoutParams((Look.dp(this@MainActivity, 26) * Look.scale(prefs)).toInt(), ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                        marginEnd = Look.dp(this@MainActivity, 14)
+                    })
                 addView(text(22f).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }, wrap())
                 addView(LeaderView(this@MainActivity).apply { color = Look.dim(dark) },
                     LinearLayout.LayoutParams(0, Look.dp(this@MainActivity, 4), 1f).apply {
@@ -707,9 +808,13 @@ class MainActivity : Activity() {
             }
             val app = shown[p]
             val n = if (prefs.notifCount) NotifService.count(app) else 0
-            (row.getChildAt(0) as TextView).text = Apps.label(prefs, app)
-            row.getChildAt(1).visibility = if (n > 0) View.VISIBLE else View.GONE
-            (row.getChildAt(2) as TextView).apply {
+            (row.getChildAt(0) as TextView).apply {
+                text = (p + 1).toString()
+                visibility = if (prefs.drawerNumbers) View.VISIBLE else View.GONE
+            }
+            (row.getChildAt(1) as TextView).text = Apps.label(prefs, app)
+            row.getChildAt(2).visibility = if (n > 0) View.VISIBLE else View.GONE
+            (row.getChildAt(3) as TextView).apply {
                 text = if (n > 99) "99+" else n.toString()
                 visibility = if (n > 0) View.VISIBLE else View.GONE
             }

@@ -42,7 +42,10 @@ Ketuk **⇅** di samping kotak pencarian untuk mengganti urutan.
 - Jumlah notifikasi dalam bulatan di kiri nama aplikasi (beranda), dan di kanan bergaya daftar isi buku (laci)
 - Pesan notifikasi terbaru versi singkat di sebelah kanan nama aplikasi di beranda; ketuk pesannya untuk langsung membuka percakapan itu
   (keduanya butuh izin Akses notifikasi; isinya hanya ditampilkan di layar, tidak disimpan atau dikirim)
-- Laci aplikasi: strip huruf A–Z di kanan untuk melompat, dan urutan A–Z, Z–A, paling sering dibuka, atau baru dipasang
+- Baris "sedang berlangsung" di bawah cuaca: gelombang dot matrix + judul lagu, atau nama dan durasi saat telepon.
+  Gelombang bisa mengikuti suara musik sungguhan (opsional, butuh izin mikrofon; tidak ada yang direkam).
+  Saat telepon gelombangnya animasi, karena Android tidak mengizinkan aplikasi lain membaca suara panggilan.
+- Laci aplikasi: nomor urut di kiri, tombol pengaturan di kanan atas, strip huruf A–Z di kanan untuk melompat, dan urutan A–Z, Z–A, paling sering dibuka, atau baru dipasang
 - Mendukung profil kerja (aplikasi kerja ditandai "·kerja")
 
 ## Kunci layar dengan ketuk dua kali

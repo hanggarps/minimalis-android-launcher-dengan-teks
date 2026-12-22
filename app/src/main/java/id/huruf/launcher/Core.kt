@@ -98,6 +98,12 @@ class Prefs(ctx: Context) {
     var drawerSort get() = int("drawerSort", 0); set(v) = put("drawerSort", v)
     /** Strip huruf A–Z di kanan laci. */
     var drawerIndex get() = bool("drawerIndex", true); set(v) = put("drawerIndex", v)
+    /** Baris musik / panggilan yang sedang berlangsung di beranda. */
+    var nowPlaying get() = bool("nowPlaying", true); set(v) = put("nowPlaying", v)
+    /** Gelombang ikut suara musik sungguhan (butuh izin mikrofon). */
+    var waveFromAudio get() = bool("waveFromAudio", false); set(v) = put("waveFromAudio", v)
+    /** Nomor urut di laci aplikasi. */
+    var drawerNumbers get() = bool("drawerNumbers", true); set(v) = put("drawerNumbers", v)
 
     var weatherCity get() = str("weatherCity"); set(v) = put("weatherCity", v)
     var weatherLat get() = sp.getFloat("weatherLat", 0f); set(v) = put("weatherLat", v)
