@@ -133,6 +133,13 @@ class SettingsActivity : Activity() {
         section("tab")
         toggle("Tab Games (daftar game)", prefs.tabGames) { prefs.tabGames = it }
         toggle("Tab Media (pemutar musik retro)", prefs.tabMedia) { prefs.tabMedia = it; if (it) askNotifAccess() }
+        for ((t, name) in listOf(1 to "Finance", 2 to "Games", 3 to "Media")) {
+            if (t == 1 && prefs.financeUrl == null || t == 2 && !prefs.tabGames || t == 3 && !prefs.tabMedia) continue
+            val n = prefs.dockCountFor(t)
+            row("Ikon bar bawah di tab $name", if (n == 0) "tidak ada" else "$n") {
+                choose("Ikon bar bawah di tab $name", (0..6).map { if (it == 0) "Tidak ada" else "$it" }, n) { prefs.setDockCountFor(t, it) }
+            }
+        }
 
         section("finance")
         row("Tautan Apps Script", if (prefs.financeUrl != null) "terpasang (ketuk untuk ganti)" else "mati (ketuk untuk mengisi)") { financeUrl() }
@@ -196,7 +203,7 @@ class SettingsActivity : Activity() {
         row("Tekan lama di beranda", "pengaturan ini") {}
 
         section("tentang")
-        row("Huruf 1.21", "launcher minimalis, hanya teks") {}
+        row("Huruf 1.22", "launcher minimalis, hanya teks") {}
     }
 
     // ---------- Komponen ----------

@@ -91,6 +91,12 @@ class Prefs(ctx: Context) {
     fun dockGlyph(i: Int): String? = str("dockGlyph_$i")
     fun setDockGlyph(i: Int, v: String?) = put("dockGlyph_$i", v)
     fun dockLabel(i: Int): String? = str("dockLabel_$i")
+    /** Teks di ikon kotak untuk slot bar bawah ke-[i] (null = dari nama aplikasi). */
+    fun dockBadge(i: Int): String? = str("dockBadge_$i")
+    fun setDockBadge(i: Int, v: String?) = put("dockBadge_$i", v?.trim()?.uppercase()?.take(4)?.ifEmpty { null })
+    /** Jumlah ikon bar bawah per tab (tab 0 = Home memakai [dockCount]). */
+    fun dockCountFor(tab: Int): Int = if (tab == 0) dockCount else int("dockCount_$tab", dockCount)
+    fun setDockCountFor(tab: Int, n: Int) { if (tab == 0) dockCount = n else put("dockCount_$tab", n) }
     fun setDockLabel(i: Int, v: String?) = put("dockLabel_$i", v?.trim()?.ifEmpty { null })
     var notifCount get() = bool("notifCount", false); set(v) = put("notifCount", v)
     var swipeDownSearch get() = bool("swipeDownSearch", false); set(v) = put("swipeDownSearch", v)

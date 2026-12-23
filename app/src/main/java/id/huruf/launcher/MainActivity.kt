@@ -523,55 +523,21 @@ class MainActivity : Activity() {
             .sortedBy { Apps.norm(Apps.label(prefs, it)) }
     }
 
-    private fun gamesView(): View {
-        val fg = Look.fg(dark); val dim = Look.dim(dark)
-        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, Look.dp(this@MainActivity, 8), 0, Look.dp(this@MainActivity, 16)) }
-        val games = gameList()
-        box.addView(text(12f, dim, fixed = true).apply {
-            text = "GAMES  ·  ${games.size}"; letterSpacing = 0.12f
-            setPadding(0, 0, 0, Look.dp(this@MainActivity, 14))
-        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        if (games.isEmpty()) box.addView(text(14f, dim).apply {
-            text = "Belum ada game terdeteksi. Ketuk + tambah game untuk memilih sendiri."
-        }, wrap())
-        for ((i, app) in games.withIndex()) {
-            val row = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                val pv = Look.dp(this@MainActivity, 9)
-                setPadding(0, pv, 0, pv)
-                addView(text(13f, dim, fixed = true).apply { text = "%02d".format(i + 1) },
-                    LinearLayout.LayoutParams(Look.dp(this@MainActivity, 34), ViewGroup.LayoutParams.WRAP_CONTENT))
-                addView(text(24f, fg).apply {
-                    text = Apps.label(prefs, app); maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END
-                }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-                setOnClickListener { Apps.launch(this@MainActivity, app) }
-                setOnLongClickListener {
-                    Look.dialog(this@MainActivity, prefs).setTitle(Apps.label(prefs, app))
-                        .setItems(arrayOf("Hapus dari Games", "Info aplikasi")) { _, w ->
-                            if (w == 0) {
-                                prefs.gamesAdded = prefs.gamesAdded - app.key
-                                if (app.game) prefs.gamesRemoved = prefs.gamesRemoved + app.key
-                                renderTab()
-                            } else Apps.appInfo(this@MainActivity, app)
-                        }.show()
-                    true
-                }
-            }
-            box.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        }
-        box.addView(text(14f, dim).apply {
-            text = "+ tambah game"
-            setPadding(0, Look.dp(this@MainActivity, 16), 0, Look.dp(this@MainActivity, 8))
-            setOnClickListener { openDrawer("game_add") }
-        }, wrap())
-        return ScrollView(this).apply {
-            isVerticalScrollBarEnabled = false
-            overScrollMode = View.OVER_SCROLL_NEVER
-            setBackgroundColor(Look.bg(dark))
-            addView(box, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        }
-    }
+    private fun gamesView(): View = GamesPage(this, prefs, dark,
+        onLaunch = { Apps.launch(this, it) },
+        onMenu = { app ->
+            Look.dialog(this, prefs).setTitle(Apps.label(prefs, app))
+                .setItems(arrayOf("Hapus dari Games", "Info aplikasi")) { _, w ->
+                    if (w == 0) {
+                        prefs.gamesAdded = prefs.gamesAdded - app.key
+                        if (app.game) prefs.gamesRemoved = prefs.gamesRemoved + app.key
+                        renderTab()
+                    } else Apps.appInfo(this, app)
+                }.show()
+        },
+        onAdd = { openDrawer("game_add") },
+        onBack = { closeTab() },
+    ).build(gameList())
 
     /** Teks dengan huruf pilihan. [fixed] = ukuran tidak ikut pengaturan "Ukuran teks". */
     private fun text(sizeSp: Float, color: Int = Look.fg(dark), fixed: Boolean = false) = TextView(this).apply {
@@ -706,6 +672,7 @@ class MainActivity : Activity() {
             // tepi kiri/kanan blok = tepi ikon pertama dan terakhir di bar bawah
             dock.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
                 val t = homeTabs ?: return@addOnLayoutChangeListener
+                if (onTab) return@addOnLayoutChangeListener   // lebar blok tetap mengikuti bar Home
                 val n = dock.childCount
                 val inset = if (n > 0 && v.width > 0) {
                     val icon = (dockViews.firstOrNull() as? GlyphView)?.iconSizePx ?: Look.dp(this, 24)
@@ -937,7 +904,7 @@ class MainActivity : Activity() {
     private fun renderDock() {
         dock.removeAllViews()
         dockViews.clear()
-        val n = prefs.dockCount
+        val n = prefs.dockCountFor(tab)
         dock.visibility = if (n > 0) View.VISIBLE else View.GONE
         // tab Finance punya deretan ikon sendiri (slot 10, 11, …), diatur seperti bar bawah biasa
         val base = tab * 10
@@ -963,7 +930,8 @@ class MainActivity : Activity() {
                     else {
                         val chosen = prefs.dockGlyph(i)?.let { n -> GlyphView.Glyph.entries.firstOrNull { it.name == n } }
                         glyph = if (chosen == null || chosen == GlyphView.Glyph.AUTO) GlyphView.guess(app.pkg) else chosen
-                        letter = (label ?: app.label).trim().take(1).uppercase()
+                        letter = if (glyph == GlyphView.Glyph.BADGE) prefs.dockBadge(i) ?: GlyphView.badgeText(label ?: app.label)
+                            else (label ?: app.label).trim().take(1).uppercase()
                         badge = prefs.notifCount && NotifService.count(app) > 0
                     }
                     contentDescription = label ?: "tambah aplikasi"
@@ -978,8 +946,13 @@ class MainActivity : Activity() {
 
     private fun dockMenu(i: Int, app: AppItem?) {
         val slot = "dock_$i"
-        if (app == null) { openDrawer(slot); return }
-        val items = arrayOf("Ganti aplikasi", "Ganti ikon", "Ganti nama di bar", "Info aplikasi", "Kosongkan")
+        if (app == null) {
+            Look.dialog(this, prefs).setTitle("Slot kosong")
+                .setItems(arrayOf("Pilih aplikasi", "Jumlah ikon di bar ini")) { _, w -> if (w == 0) openDrawer(slot) else dockCountDialog() }
+                .show()
+            return
+        }
+        val items = arrayOf("Ganti aplikasi", "Ganti ikon", "Ganti nama di bar", "Info aplikasi", "Kosongkan", "Jumlah ikon di bar ini")
         Look.dialog(this, prefs).setTitle(Apps.dockLabel(prefs, i, app)).setItems(items) { _, w ->
             when (w) {
                 0 -> openDrawer(slot)
@@ -989,6 +962,7 @@ class MainActivity : Activity() {
                     Look.dialog(this, prefs).setTitle("Ikon")
                         .setSingleChoiceItems(glyphs.map { it.title }.toTypedArray(), cur) { d, g ->
                             prefs.setDockGlyph(i, glyphs[g].name); d.dismiss(); renderDock()
+                            if (glyphs[g] == GlyphView.Glyph.BADGE) badgeDialog(i, app)
                         }.show()
                 }
                 2 -> {
@@ -1002,9 +976,36 @@ class MainActivity : Activity() {
                         .setNegativeButton("Batal", null).show()
                 }
                 3 -> Apps.appInfo(this, app)
-                4 -> { prefs.setSlot(slot, ""); prefs.setDockLabel(i, null); prefs.setDockGlyph(i, null); renderDock() }
+                4 -> { prefs.setSlot(slot, ""); prefs.setDockLabel(i, null); prefs.setDockGlyph(i, null); prefs.setDockBadge(i, null); renderDock() }
+                5 -> dockCountDialog()
             }
         }.show()
+    }
+
+    /** Teks di ikon kotak (maks. 4 huruf), misalnya BCA, LIV, DANA. */
+    private fun badgeDialog(i: Int, app: AppItem) {
+        val cur = prefs.dockBadge(i) ?: GlyphView.badgeText(Apps.dockLabel(prefs, i, app))
+        val input = EditText(this).apply {
+            setText(cur); setSingleLine(); selectAll()
+            filters = arrayOf(android.text.InputFilter.LengthFilter(4), android.text.InputFilter.AllCaps())
+        }
+        val box = FrameLayout(this).apply {
+            val pad = Look.dp(this@MainActivity, 20); setPadding(pad, pad / 2, pad, 0); addView(input)
+        }
+        Look.dialog(this, prefs).setTitle("Teks di ikon kotak (maks. 4 huruf)").setView(box)
+            .setPositiveButton("Simpan") { _, _ -> prefs.setDockBadge(i, input.text.toString()); renderDock() }
+            .setNeutralButton("Dari nama") { _, _ -> prefs.setDockBadge(i, null); renderDock() }
+            .setNegativeButton("Batal", null).show()
+    }
+
+    /** Jumlah ikon bar bawah untuk tab yang sedang dibuka. */
+    private fun dockCountDialog() {
+        val name = TAB_INFO.getValue(tab).first
+        val cur = prefs.dockCountFor(tab)
+        Look.dialog(this, prefs).setTitle("Jumlah ikon di bar $name")
+            .setSingleChoiceItems((0..6).map { if (it == 0) "Tidak ada" else "$it" }.toTypedArray(), cur) { d, w ->
+                prefs.setDockCountFor(tab, w); d.dismiss(); renderDock()
+            }.show()
     }
 
     private fun buildDrawer() {

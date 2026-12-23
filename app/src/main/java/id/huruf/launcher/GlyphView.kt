@@ -27,6 +27,10 @@ class GlyphView(ctx: Context) : View(ctx) {
         CLOUD("Cloud · Drive"), FOLDER("Folder · File"), DOWNLOAD("Unduh"), SLIDERS("Sunting foto"),
         CAR("Mobil · ojek"), FOOD("Makanan"), BOOK("Buku"), HEART("Hati"), USER("Orang"), BELL("Lonceng"),
         SEARCH("Cari"), LOCK("Gembok"), SUN("Cuaca"),
+        BADGE("Kotak teks · BCA / Livin / DANA …"), QR("QR · QRIS"), CARD("Kartu"), PIGGY("Celengan"), RECEIPT("Struk"),
+        GIFT("Hadiah"), TICKET("Tiket"), PLANE("Pesawat"), TRAIN("Kereta"), HEALTH("Kesehatan"), DUMBBELL("Olahraga"),
+        MIC("Mikrofon"), PALETTE("Palet · desain"), CODE("Kode"), STAR("Bintang"), FLAG("Bendera"), PRINTER("Printer"),
+        LINK("Tautan"), WIFI("Wi-Fi"), BABY("Botol bayi"),
         LETTER("Huruf awal"),
         // tombol pemutar musik, tidak ditawarkan sebagai ikon bar bawah
         PREV("Sebelumnya", false), PLAY("Putar", false), PAUSE("Jeda", false), NEXT("Berikutnya", false),
@@ -358,6 +362,131 @@ class GlyphView(ctx: Context) : View(ctx) {
                     c.drawLine(12f + 6.8f * cos(a).toFloat(), 12f + 6.8f * sin(a).toFloat(), 12f + 9f * cos(a).toFloat(), 12f + 9f * sin(a).toFloat(), stroke)
                 }
             }
+            Glyph.BADGE -> {
+                rr(c, 2f, 4.5f, 22f, 19.5f, 3.5f)
+                fill.textAlign = Paint.Align.CENTER
+                fill.typeface = android.graphics.Typeface.DEFAULT_BOLD
+                val t = letter.take(4)
+                fill.textSize = when (t.length) { 0, 1, 2 -> 9.5f; 3 -> 7.6f; else -> 6f }
+                val fm = fill.fontMetrics
+                c.drawText(t, 12f, 12f - (fm.ascent + fm.descent) / 2f, fill)
+                fill.typeface = android.graphics.Typeface.DEFAULT
+            }
+            Glyph.QR -> {
+                rr(c, 3f, 3f, 9.5f, 9.5f, 1.2f); rr(c, 14.5f, 3f, 21f, 9.5f, 1.2f); rr(c, 3f, 14.5f, 9.5f, 21f, 1.2f)
+                c.drawCircle(6.25f, 6.25f, 1f, fill); c.drawCircle(17.75f, 6.25f, 1f, fill); c.drawCircle(6.25f, 17.75f, 1f, fill)
+                for ((x, y) in listOf(14.5f to 14.5f, 18.5f to 14.5f, 16.5f to 17f, 14.5f to 20.5f, 20.5f to 20.5f, 20.5f to 17.5f)) c.drawCircle(x, y, 1f, fill)
+            }
+            Glyph.CARD -> {
+                rr(c, 2.5f, 5.5f, 21.5f, 18.5f, 2.2f)
+                c.drawLine(2.5f, 9.5f, 21.5f, 9.5f, stroke); c.drawLine(5.5f, 15f, 10f, 15f, stroke)
+            }
+            Glyph.PIGGY -> {
+                path.moveTo(5f, 11f); path.cubicTo(5f, 6.5f, 17.5f, 5.5f, 19f, 10.5f); path.lineTo(21f, 11f); path.lineTo(21f, 14f)
+                path.lineTo(19f, 14.5f); path.cubicTo(18.2f, 16f, 17.5f, 16.5f, 17f, 17f); path.lineTo(17f, 19.5f); path.lineTo(14.5f, 19.5f)
+                path.lineTo(14f, 18f); path.lineTo(10f, 18f); path.lineTo(9.5f, 19.5f); path.lineTo(7f, 19.5f); path.lineTo(7f, 16.5f)
+                path.cubicTo(5.5f, 15.5f, 5f, 13.5f, 5f, 11f); path.close()
+                path.moveTo(5f, 11.5f); path.lineTo(3f, 10.5f); path.moveTo(10f, 7.4f); path.lineTo(14f, 7.4f)
+                c.drawPath(path, stroke); c.drawCircle(16.3f, 11f, 0.9f, fill)
+            }
+            Glyph.RECEIPT -> {
+                path.moveTo(5f, 3f); path.lineTo(19f, 3f); path.lineTo(19f, 21f); path.lineTo(16.7f, 19.5f); path.lineTo(14.3f, 21f)
+                path.lineTo(12f, 19.5f); path.lineTo(9.7f, 21f); path.lineTo(7.3f, 19.5f); path.lineTo(5f, 21f); path.close()
+                c.drawPath(path, stroke)
+                c.drawLine(8.5f, 8f, 15.5f, 8f, stroke); c.drawLine(8.5f, 11.5f, 15.5f, 11.5f, stroke); c.drawLine(8.5f, 15f, 12.5f, 15f, stroke)
+            }
+            Glyph.GIFT -> {
+                rr(c, 4f, 10f, 20f, 20.5f, 1.5f); rr(c, 3f, 7f, 21f, 10f, 1f)
+                c.drawLine(12f, 7f, 12f, 20.5f, stroke)
+                path.moveTo(12f, 7f); path.cubicTo(10f, 2.5f, 6f, 4f, 8.5f, 7f); path.moveTo(12f, 7f); path.cubicTo(14f, 2.5f, 18f, 4f, 15.5f, 7f)
+                c.drawPath(path, stroke)
+            }
+            Glyph.TICKET -> {
+                path.moveTo(3f, 7f); path.lineTo(21f, 7f); path.lineTo(21f, 10f); path.quadTo(19f, 10f, 19f, 12f); path.quadTo(19f, 14f, 21f, 14f)
+                path.lineTo(21f, 17f); path.lineTo(3f, 17f); path.lineTo(3f, 14f); path.quadTo(5f, 14f, 5f, 12f); path.quadTo(5f, 10f, 3f, 10f); path.close()
+                c.drawPath(path, stroke)
+                for (y in listOf(9f, 12f, 15f)) c.drawCircle(14.5f, y, 0.7f, fill)
+            }
+            Glyph.PLANE -> {
+                path.moveTo(12f, 2.5f); path.quadTo(13.5f, 2.5f, 13.5f, 5f); path.lineTo(13.5f, 9.5f); path.lineTo(21f, 14f); path.lineTo(21f, 16f)
+                path.lineTo(13.5f, 13.5f); path.lineTo(13.5f, 18f); path.lineTo(16f, 20f); path.lineTo(16f, 21.5f); path.lineTo(12f, 20.5f)
+                path.lineTo(8f, 21.5f); path.lineTo(8f, 20f); path.lineTo(10.5f, 18f); path.lineTo(10.5f, 13.5f); path.lineTo(3f, 16f)
+                path.lineTo(3f, 14f); path.lineTo(10.5f, 9.5f); path.lineTo(10.5f, 5f); path.quadTo(10.5f, 2.5f, 12f, 2.5f); path.close()
+                c.drawPath(path, stroke)
+            }
+            Glyph.TRAIN -> {
+                rr(c, 5f, 3f, 19f, 17f, 3f)
+                c.drawLine(5f, 10f, 19f, 10f, stroke)
+                c.drawCircle(8.5f, 13.5f, 1f, fill); c.drawCircle(15.5f, 13.5f, 1f, fill)
+                c.drawLine(8f, 17f, 6f, 21f, stroke); c.drawLine(16f, 17f, 18f, 21f, stroke)
+            }
+            Glyph.HEALTH -> {
+                path.moveTo(9f, 3.5f); path.lineTo(15f, 3.5f); path.lineTo(15f, 9f); path.lineTo(20.5f, 9f); path.lineTo(20.5f, 15f); path.lineTo(15f, 15f)
+                path.lineTo(15f, 20.5f); path.lineTo(9f, 20.5f); path.lineTo(9f, 15f); path.lineTo(3.5f, 15f); path.lineTo(3.5f, 9f); path.lineTo(9f, 9f); path.close()
+                c.drawPath(path, stroke)
+            }
+            Glyph.DUMBBELL -> {
+                rr(c, 3f, 7.5f, 6.5f, 16.5f, 1.2f); rr(c, 17.5f, 7.5f, 21f, 16.5f, 1.2f)
+                rr(c, 6.5f, 9.5f, 8.5f, 14.5f, 0.8f); rr(c, 15.5f, 9.5f, 17.5f, 14.5f, 0.8f)
+                c.drawLine(8.5f, 12f, 15.5f, 12f, stroke)
+            }
+            Glyph.MIC -> {
+                rr(c, 9f, 3f, 15f, 14f, 3f)
+                path.moveTo(5.5f, 11f); path.quadTo(5.5f, 17.5f, 12f, 17.5f); path.quadTo(18.5f, 17.5f, 18.5f, 11f)
+                path.moveTo(12f, 17.5f); path.lineTo(12f, 21f)
+                c.drawPath(path, stroke)
+            }
+            Glyph.PALETTE -> {
+                path.moveTo(12f, 3f); path.cubicTo(5.5f, 3f, 2.5f, 8.5f, 3.3f, 13f); path.cubicTo(4.2f, 18.5f, 9f, 21f, 12f, 21f)
+                path.cubicTo(14f, 21f, 14f, 19f, 13f, 18f); path.cubicTo(12f, 16.8f, 12.8f, 15f, 14.5f, 15f); path.lineTo(17f, 15f)
+                path.cubicTo(19.5f, 15f, 21f, 13.5f, 21f, 11f); path.cubicTo(21f, 6.5f, 17f, 3f, 12f, 3f); path.close()
+                c.drawPath(path, stroke)
+                for ((x, y) in listOf(7.5f to 10.5f, 10.5f to 7f, 15f to 7.5f, 7.8f to 15f)) c.drawCircle(x, y, 1.1f, fill)
+            }
+            Glyph.CODE -> {
+                path.moveTo(8f, 7f); path.lineTo(3f, 12f); path.lineTo(8f, 17f); path.moveTo(16f, 7f); path.lineTo(21f, 12f); path.lineTo(16f, 17f)
+                path.moveTo(13.5f, 5f); path.lineTo(10.5f, 19f)
+                c.drawPath(path, stroke)
+            }
+            Glyph.STAR -> {
+                for (i in 0 until 10) {
+                    val a = Math.toRadians(-90.0 + i * 36.0)
+                    val r = if (i % 2 == 0) 9.2f else 4f
+                    val x = 12f + r * cos(a).toFloat(); val y = 12.6f + r * sin(a).toFloat()
+                    if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+                }
+                path.close(); c.drawPath(path, stroke)
+            }
+            Glyph.FLAG -> {
+                path.moveTo(5f, 21f); path.lineTo(5f, 4f); path.quadTo(9f, 2f, 12f, 4f); path.quadTo(15f, 6f, 19f, 4f)
+                path.lineTo(19f, 13f); path.quadTo(15f, 15f, 12f, 13f); path.quadTo(9f, 11f, 5f, 13f)
+                c.drawPath(path, stroke)
+            }
+            Glyph.PRINTER -> {
+                rr(c, 2.5f, 8.5f, 21.5f, 17f, 2f)
+                path.moveTo(6.5f, 8.5f); path.lineTo(6.5f, 3.5f); path.lineTo(17.5f, 3.5f); path.lineTo(17.5f, 8.5f)
+                c.drawPath(path, stroke)
+                rr(c, 6.5f, 13.5f, 17.5f, 20.5f, 0.8f)
+                c.drawCircle(18f, 11.3f, 0.9f, fill)
+            }
+            Glyph.LINK -> {
+                c.save(); c.rotate(-45f, 12f, 12f)
+                rr(c, 2.5f, 9f, 12.5f, 15f, 3f); rr(c, 11.5f, 9f, 21.5f, 15f, 3f)
+                c.restore()
+            }
+            Glyph.WIFI -> {
+                for ((r, a) in listOf(9.5f to 0, 6.3f to 0, 3.1f to 0)) {
+                    rect.set(12f - r, 18f - r, 12f + r, 18f + r); c.drawArc(rect, 225f, 90f, false, stroke)
+                }
+                c.drawCircle(12f, 18f, 1.1f, fill)
+            }
+            Glyph.BABY -> {
+                rr(c, 7.5f, 9f, 16.5f, 21f, 2.5f)
+                path.moveTo(8.5f, 9f); path.lineTo(9.5f, 6.5f); path.lineTo(14.5f, 6.5f); path.lineTo(15.5f, 9f)
+                path.moveTo(10.5f, 6.5f); path.quadTo(10.5f, 3f, 12f, 3f); path.quadTo(13.5f, 3f, 13.5f, 6.5f)
+                path.moveTo(7.5f, 13f); path.lineTo(10f, 13f); path.moveTo(7.5f, 16f); path.lineTo(10f, 16f)
+                c.drawPath(path, stroke)
+            }
             Glyph.LETTER, Glyph.AUTO -> {
                 c.drawCircle(12f, 12f, 9.2f, stroke)
                 fill.textSize = 10.5f
@@ -371,6 +500,12 @@ class GlyphView(ctx: Context) : View(ctx) {
 
     companion object {
         /** Tebak ikon dari nama paket aplikasi. */
+        /** Teks pendek untuk ikon kotak dari nama aplikasi: "BCA mobile" → BCA, "Livin' by Mandiri" → LIV. */
+        fun badgeText(label: String): String {
+            val w = label.trim().split(' ').firstOrNull().orEmpty().filter { it.isLetterOrDigit() }.uppercase()
+            return if (w.length <= 4) w else w.take(3)
+        }
+
         fun guess(pkg: String): Glyph {
             val p = pkg.lowercase()
             return when {
@@ -387,8 +522,11 @@ class GlyphView(ctx: Context) : View(ctx) {
                 "instagram" in p -> Glyph.INSTAGRAM
                 "youtube" in p -> Glyph.YOUTUBE
                 "tiktok" in p || "musically" in p || "trill" in p -> Glyph.TIKTOK
-                "bca" in p || "mandiri" in p || "bri" in p.split('.') || "bni" in p || "livin" in p || "jenius" in p || "seabank" in p || "bank" in p -> Glyph.BANK
-                "shopeepay" in p || "dana" in p.split('.') || "ovo" in p || "gopay" in p || "wallet" in p -> Glyph.WALLET
+                "bca" in p || "bmri" in p || "mandiri" in p || "livin" in p || "brimo" in p || "bri" in p.split('.') || "bni" in p ||
+                    "btpn" in p || "jenius" in p || "seabank" in p || "bankbke" in p || "bsi" in p.split('.') || "cimb" in p ||
+                    "dana" in p.split('.') || "ovo" in p || "gopay" in p || "linkaja" in p || "flip" in p.split('.') -> Glyph.BADGE
+                "bank" in p -> Glyph.BANK
+                "shopeepay" in p || "wallet" in p -> Glyph.WALLET
                 "shopee" in p || "tokopedia" in p || "lazada" in p || "blibli" in p || "bukalapak" in p -> Glyph.SHOP
                 "gojek" in p || "grab" in p || "maxim" in p -> Glyph.CAR
                 "apps.docs" in p || "drive" in p || "dropbox" in p || "onedrive" in p -> Glyph.CLOUD

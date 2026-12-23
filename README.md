@@ -64,10 +64,12 @@ Datanya diambil dari Google Sheets lewat skrip Apps Script milikmu sendiri ([`ap
 
 Blok tab di atas bar bawah sekarang berisi **Home, Finance, Games, Media**. Tab yang aktif menampilkan ikon dan nama, tab lain cukup ikonnya. Geser kiri atau kanan untuk pindah tab. Setiap tab punya deretan ikon bar bawahnya sendiri.
 
-- **Games**: daftar game yang terpasang (terdeteksi otomatis dari kategori Game). Ketuk **+ tambah game** untuk menambah sendiri, tahan nama game untuk menghapusnya dari daftar.
+- **Games**: daftar game yang terpasang (terdeteksi otomatis dari kategori Game) di dalam bingkai konsol genggam retro. D-pad atas/bawah memilih game, **A** membuka, **B** kembali ke Home, **START** menambah game, **SELECT** membuka menu game (hapus dari daftar, info aplikasi). Game juga bisa langsung diketuk.
 - **Media**: pemutar musik bergaya retro yang mengendalikan aplikasi musik yang sedang aktif. Ada kaset dot matrix yang gulungannya berputar, layar dengan judul berjalan dan spektrum titik, bar posisi lagu (ketuk untuk melompat), serta tombol sebelumnya, putar/jeda, berikutnya. Kalau belum ada musik, tombol ▶ membuka aplikasi musik pilihanmu.
 
-Tab Games dan Media bisa dimatikan di Pengaturan, bagian tab. Pilihan ikon untuk bar bawah juga bertambah: Gmail, tabel (AppSheet/Sheets), catatan, kalender, WhatsApp, Instagram, YouTube, TikTok, bank, dompet digital, belanja, game, kaset, dan lainnya.
+Tab Games dan Media bisa dimatikan di Pengaturan, bagian tab. Jumlah ikon bar bawah bisa diatur terpisah untuk setiap tab (Pengaturan, bagian tab, atau tahan ikon di bar lalu pilih **Jumlah ikon di bar ini**), jadi tidak perlu ada slot kosong.
+
+Untuk aplikasi bank dan dompet digital ada **ikon kotak teks** (maks. 4 huruf, misalnya BCA, LIV, DANA). Teksnya diambil otomatis dari nama aplikasi dan bisa diganti sendiri. Pilihan ikon untuk bar bawah juga bertambah: Gmail, tabel (AppSheet/Sheets), catatan, kalender, WhatsApp, Instagram, YouTube, TikTok, bank, dompet digital, belanja, game, kaset, dan lainnya.
 
 ## Kunci layar dengan ketuk dua kali
 Fitur ini memakai layanan Aksesibilitas yang hanya mengunci layar. Aktifkan di
